@@ -3,9 +3,10 @@
 
 K 組合：近 3 月營收年增 >30% 資金係數 ×1.5、<0 ×0.5；衰減：targetA 連續成立 ≥45 交易日 ×0.1
 （參數 2026-11-23 固定，2027-02 複審）。
+V7（2026-11-28 加入）：衰減＋K＋ADX 弱趨勢出場（前日 ADX14<25 且前日收盤<MA20 併入出場條件）。
 每週排程執行一次：
   1. 本週已發布計畫：逐檔記下營收年增、訊號天數、K 與衰減係數，及套用後的近似權重
-  2. 同一套引擎跑 V6 原版、V6+K、V6+衰減+K（週五調倉）：實盤起點 2026-10-02 與參數固定日 2026-11-23
+  2. 同一套引擎跑 V6 原版、V6+K、V6+衰減+K、V7（週五調倉）：實盤起點 2026-10-02 與參數固定日 2026-11-23
      之後的報酬，以及各版本最新的模型持股
   結果寫入 shadow_revenue.md（最新）與 shadow_revenue.jsonl（歷週）。
 營收只用 local_db/monthly_revenue.sqlite3 中 available 日之前的資料。
@@ -31,6 +32,28 @@ DB = ROOT / "local_db" / "monthly_revenue.sqlite3"
 LIVE_START, FIXED = "2026-10-02", "2026-11-23"
 HI, HI_X, LO, LO_X = 0.3, 1.5, 0.0, 0.5
 AGE_S, AGE_M = 45, 0.1
+ADX_N, ADX_TH, ADX_MA = 14, 25, 20
+
+
+def load_adx_market(M, config):
+    """以 ADX 弱趨勢出場重建 targetA；找不到錨點就直接失敗。"""
+    src = inspect.getsource(M.load_market)
+    b = 'sellA = (close.shift(1) < ma60.shift(1)) | buyA.shift(80).fillna(False)'
+    if src.count(b) != 1:
+        raise SystemExit("引擎出場條件程式已變更，影子紀錄需更新：" + b)
+    src = src.replace(b, b + f"""
+    _up = high.diff(); _dn = -low.diff()
+    _pdm = _up.where((_up > _dn) & (_up > 0), 0.0); _mdm = _dn.where((_dn > _up) & (_dn > 0), 0.0)
+    _w = lambda x: x.ewm(alpha=1/{ADX_N}, min_periods={ADX_N}, adjust=False).mean()
+    _atr = _w(tr); _pdi = 100*_w(_pdm)/_atr; _mdi = 100*_w(_mdm)/_atr
+    _adx = _w(100*(_pdi-_mdi).abs()/(_pdi+_mdi))
+    _weak = ((_adx.shift(1) < {ADX_TH}) & (close.shift(1) < close.rolling({ADX_MA}).mean().shift(1))).fillna(False)
+    globals()['_ADX_WEAK'] = _weak
+    sellA = sellA | _weak""")
+    ns = dict(M.__dict__)
+    exec(src, ns)
+    ctx = ns["load_market"](config, ".")
+    return ctx, ns["_ADX_WEAK"]
 
 
 def yoy3_daily(index, columns):
@@ -107,11 +130,15 @@ def main():
     import v5_engine.market as M
     from v5_engine.config import StrategyConfig
     ctx = M.load_market(StrategyConfig(), ".")
+    ctx7, weak = load_adx_market(M, StrategyConfig())
     y = yoy3_daily(ctx.close.index, ctx.close.columns)
     age = signal_age(ctx.targetA)
+    age7 = signal_age(ctx7.targetA).reindex(index=y.index, columns=y.columns).fillna(0)
     kdf = pd.DataFrame(np.select([y > HI, y < LO], [HI_X, LO_X], 1.0), index=y.index, columns=y.columns)
     ddf = (age.reindex(index=kdf.index, columns=kdf.columns).fillna(0) >= AGE_S).astype(float) * (AGE_M - 1) + 1
-    variants = {"V6 原版": None, "V6 + 營收 K": kdf, "V6 + 衰減 + 營收 K": kdf * ddf}
+    ddf7 = (age7 >= AGE_S).astype(float) * (AGE_M - 1) + 1
+    variants = {"V6 原版": (ctx, None), "V6 + 營收 K": (ctx, kdf), "V6 + 衰減 + 營收 K": (ctx, kdf * ddf),
+                "V7（衰減＋K＋ADX）": (ctx7, kdf * ddf7)}
 
     # 1. 本週已發布計畫，逐檔套用係數的近似權重
     sig = json.load(open("output/latest_signals.json", encoding="utf-8"))
@@ -126,8 +153,9 @@ def main():
         g = int(age.at[on, c]) if c in age.columns else 0
         k = k_of(yy)
         d = AGE_M if g >= AGE_S else 1.0
+        wk_ = bool(weak.at[day, c]) if c in weak.columns and day in weak.index else False
         rows.append(dict(code=c, rank=a.get("rank"), weight=a["strategy_target_weight"],
-                         yoy3=None if pd.isna(yy) else round(float(yy), 4), age=g, k=k, decay=d))
+                         yoy3=None if pd.isna(yy) else round(float(yy), 4), age=g, k=k, decay=d, adx_exit=wk_))
     for key, f in (("shadow_weight", lambda r: r["k"]), ("shadow_weight_dk", lambda r: r["k"] * r["decay"])):
         s = sum(r["weight"] * f(r) for r in rows)
         for r in rows:
@@ -137,7 +165,7 @@ def main():
 
     # 2. 同引擎回測三個版本（週五調倉），取實盤區間報酬與最新模型持股
     res = {}
-    for name, df in variants.items():
+    for name, (vctx, df) in variants.items():
         if df is None:
             E._AM = lambda c, w: 1.0
         else:
@@ -145,7 +173,7 @@ def main():
             idx = {d: i for i, d in enumerate(df.index)}
             arr = df.values
             E._AM = lambda c, w, arr=arr, cols=cols, idx=idx: float(arr[idx[w], cols[c]]) if c in cols and w in idx else 1.0
-        r = SIM.run_reference(ctx, 5, "close", record=False)
+        r = SIM.run_reference(vctx, 5, "close", record=False)
         nav = r["nav"].set_index("date")["nav"] if "date" in r["nav"].columns else r["nav"]["nav"]
         res[name] = dict(live=segment(nav, LIVE_START), fixed=segment(nav, FIXED), cagr=r["cagr"], mdd=r["mdd"],
                          last=str(pd.Timestamp(nav.index[-1]).date()), holdings=holdings_of(r))
@@ -165,18 +193,19 @@ def main():
              "研究用，不影響正式計畫。參數 2026-11-23 固定，2027-02 複審：",
              f"- 營收 K：近 3 月營收年增 >30% 資金係數 ×{HI_X}、<0 ×{LO_X}",
              f"- 衰減：targetA 連續成立 ≥{AGE_S} 交易日係數 ×{AGE_M}",
+             f"- V7：衰減＋K＋ADX 弱趨勢出場（前日 ADX{ADX_N}<{ADX_TH} 且收盤<MA{ADX_MA}，2026-11-28 加入）",
              "每週六排程自動更新（research_notes/shadow_revenue.py）。", "",
              f"## 同引擎比較（週五調倉，資料至 {res['V6 原版']['last']}）", "",
              f"| 版本 | 實盤起點 {LIVE_START} 起 | 參數固定 {FIXED} 起 | 2015 起年化 | MDD |", "|---|---|---|---|---|"]
     for n, v in res.items():
         lines.append(f"| {n} | {pct(v['live'])} | {pct(v['fixed'])} | {v['cagr'] * 100:.2f}% | {v['mdd'] * 100:.2f}% |")
     lines += ["", f"## 本週已發布計畫（調倉日 {sig['rebalance_date']}）逐檔套用係數的近似權重", "",
-              "| 代號 | 名次 | 正式權重 | 近 3 月營收年增 | 訊號天數 | K | 衰減 | 只加營收 | 衰減＋營收 |",
-              "|---|---|---|---|---|---|---|---|---|"]
+              "| 代號 | 名次 | 正式權重 | 近 3 月營收年增 | 訊號天數 | K | 衰減 | 只加營收 | 衰減＋營收 | ADX 出場 |",
+              "|---|---|---|---|---|---|---|---|---|---|"]
     for h in rows:
         yy = "—" if h["yoy3"] is None else f"{h['yoy3'] * 100:+.1f}%"
         lines.append(f"| {h['code']} | {h['rank']} | {h['weight'] * 100:.2f}% | {yy} | {h['age']} | ×{h['k']} | ×{h['decay']} | "
-                     f"{h['shadow_weight'] * 100:.2f}% | {h['shadow_weight_dk'] * 100:.2f}% |")
+                     f"{h['shadow_weight'] * 100:.2f}% | {h['shadow_weight_dk'] * 100:.2f}% | {'是' if h['adx_exit'] else '—'} |")
     lines += ["", "## 模型持股（各版本自 2015 起連續回測到最新資料日的持股權重）", ""]
     codes = list(dict.fromkeys(c for v in res.values() for c in v["holdings"]))
     lines += ["| 代號 | " + " | ".join(res) + " |", "|---" * (len(res) + 1) + "|"]
