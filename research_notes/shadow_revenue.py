@@ -4,9 +4,12 @@
 K 組合：近 3 月營收年增 >30% 資金係數 ×1.5、<0 ×0.5；衰減：targetA 連續成立 ≥45 交易日 ×0.1
 （參數 2026-11-23 固定，2027-02 複審）。
 V7（2026-11-28 加入）：衰減＋K＋ADX 弱趨勢出場（前日 ADX14<25 且前日收盤<MA20 併入出場條件）。
+V7＋股利 D（2026-11-30 加入，參數 2026-11-29 固定）：股利成長 D＝近 250 交易日公告的現金＋股票股利合計
+  較前 250 日增加（或由 0 開始配）×1.5、減少（或停發）×0.5，需有 ≥500 交易日公告歷史；D 在進場時鎖定，
+  每週與當期 K 相乘後截在 0.5～1.5，再乘衰減係數。
 每週排程執行一次：
   1. 本週已發布計畫：逐檔記下營收年增、訊號天數、K 與衰減係數，及套用後的近似權重
-  2. 同一套引擎跑 V6 原版、V6+K、V6+衰減+K、V7（週五調倉）：實盤起點 2026-10-02 與參數固定日 2026-11-23
+  2. 同一套引擎跑 V6 原版、V6+K、V6+衰減+K、V7、V7+D（週五調倉）：實盤起點 2026-10-02 與參數固定日 2026-11-23
      之後的報酬，以及各版本最新的模型持股
   結果寫入 shadow_revenue.md（最新）與 shadow_revenue.jsonl（歷週）。
 營收只用 local_db/monthly_revenue.sqlite3 中 available 日之前的資料。
@@ -33,6 +36,7 @@ LIVE_START, FIXED = "2026-10-02", "2026-11-23"
 HI, HI_X, LO, LO_X = 0.3, 1.5, 0.0, 0.5
 AGE_S, AGE_M = 45, 0.1
 ADX_N, ADX_TH, ADX_MA = 14, 25, 20
+DG_N, DG_HIST, DG_UP, DG_DN, KD_CLIP = 250, 500, 1.5, 0.5, (0.5, 1.5)
 
 
 def load_adx_market(M, config):
@@ -79,6 +83,37 @@ def yoy3_daily(index, columns):
     return out.shift(1)   # available 當天收盤後才能用
 
 
+def dividend_growth_daily(index, columns):
+    """股利成長 D 倍數（公告日對齊到當日或之後首個交易日，再 shift(1)；與 11-29 研究定義相同）。"""
+    from v5_engine.market_store import MarketStore
+    a = pd.DataFrame(MarketStore(".").get("dividend_announcement"))
+    num = lambda c: pd.to_numeric(a[c], errors="coerce").fillna(0) if c in a else 0
+    a["amt"] = (num("盈餘分配之股東現金股利(元/股)") + num("法定盈餘公積、資本公積發放之現金(元/股)")
+                + num("盈餘轉增資配股(元/股)") + num("法定盈餘公積、資本公積轉增資配股(元/股)"))
+    a["day"] = pd.to_datetime(a["公告日期"], errors="coerce")
+    a = a.dropna(subset=["day"])
+    p = index.searchsorted(a["day"].values)
+    a = a[p < len(index)].assign(d=index[p[p < len(index)]])
+    a = a[a["symbol"].isin(columns)]
+    amt = a.pivot_table(index="d", columns="symbol", values="amt", aggfunc="sum").reindex(index=index, columns=columns).fillna(0)
+    seen = a.pivot_table(index="d", columns="symbol", values="amt", aggfunc="count").reindex(index=index, columns=columns).fillna(0)
+    ttm = amt.rolling(DG_N, min_periods=1).sum()
+    prev = ttm.shift(DG_N)
+    g = ttm / prev - 1
+    up = (g > 0) | ((prev == 0) & (ttm > 0))
+    dn = (g < 0) & (prev > 0)
+    m = pd.DataFrame(np.select([up, dn], [DG_UP, DG_DN], 1.0), index=index, columns=columns)
+    m = m.where(seen.cumsum().gt(0).cumsum() >= DG_HIST, 1.0)
+    return m.shift(1).fillna(1.0)
+
+
+def lookup(df):
+    cols = {c: i for i, c in enumerate(df.columns)}
+    idx = {d: i for i, d in enumerate(df.index)}
+    arr = df.values
+    return lambda c, w: float(arr[idx[w], cols[c]]) if c in cols and w in idx else 1.0
+
+
 def k_of(y):
     if y is None or pd.isna(y):
         return 1.0
@@ -86,18 +121,27 @@ def k_of(y):
 
 
 def patch_engine():
-    """在資金係數乘上 _AM(code, 週)；找不到錨點就直接失敗，避免引擎改版後默默算錯。"""
+    """在資金係數乘上 _AM(code, 週, 進場鎖定倍數)；進場時另以 _LM(code, 週) 鎖定倍數存入持股 dm。
+    找不到錨點就直接失敗，避免引擎改版後默默算錯。"""
     import v5_engine.execution as E
     import v5_engine.simulation as SIM
     import v5_engine.security_status as SS
     SS.refresh_security_status = lambda *a, **k: json.load(open("output/security_status.json", encoding="utf-8"))
     src = inspect.getsource(E.execute_week)
-    for a in ('ccoef[code2] = pos[code2]["wc"]', 'ccoef[code2] = coef_of(want_rank.get(code2, 8))',
-              'ccoef2[code2] = pos[code2]["wc"]', 'ccoef2[code2] = coef_of(want_rank.get(code2, 8))'):
+    held = ' * _AM(code2, wk, pos[code2].get("dm", 1.0))'
+    new = ' * _AM(code2, wk, _LM(code2, wk))'
+    for a, add in (('ccoef[code2] = pos[code2]["wc"]', held), ('ccoef[code2] = coef_of(want_rank.get(code2, 8))', new),
+                   ('ccoef2[code2] = pos[code2]["wc"]', held), ('ccoef2[code2] = coef_of(want_rank.get(code2, 8))', new)):
         if src.count(a) != 1:
             raise SystemExit("引擎資金係數程式已變更，影子紀錄需更新：" + a)
-        src = src.replace(a, a + " * _AM(code2, wk)")
-    E._AM = lambda c, w: 1.0
+        src = src.replace(a, a + add)
+    for a, b in (("cur.update(wc=coef_of(want_rank.get(c,8))", "cur.update(dm=_LM(c,wk),wc=coef_of(want_rank.get(c,8))"),
+                 ("'wc':coef_of(want_rank.get(c,8)),'rank'", "'dm':_LM(c,wk),'wc':coef_of(want_rank.get(c,8)),'rank'")):
+        if src.count(a) != 1:
+            raise SystemExit("引擎進場係數程式已變更，影子紀錄需更新：" + a)
+        src = src.replace(a, b)
+    E._AM = lambda c, w, dm=1.0: 1.0
+    E._LM = lambda c, w: 1.0
     exec(src, E.__dict__)
     SIM.execute_week = E.execute_week
     return E, SIM
@@ -137,8 +181,12 @@ def main():
     kdf = pd.DataFrame(np.select([y > HI, y < LO], [HI_X, LO_X], 1.0), index=y.index, columns=y.columns)
     ddf = (age.reindex(index=kdf.index, columns=kdf.columns).fillna(0) >= AGE_S).astype(float) * (AGE_M - 1) + 1
     ddf7 = (age7 >= AGE_S).astype(float) * (AGE_M - 1) + 1
+    dg = dividend_growth_daily(y.index, y.columns)
+    kL, d7L, dgL = lookup(kdf), lookup(ddf7), lookup(dg)
+    lo, hi = KD_CLIP
+    v7d = (lambda c, w, dm: min(max(kL(c, w) * dm, lo), hi) * d7L(c, w), dgL)
     variants = {"V6 原版": (ctx, None), "V6 + 營收 K": (ctx, kdf), "V6 + 衰減 + 營收 K": (ctx, kdf * ddf),
-                "V7（衰減＋K＋ADX）": (ctx7, kdf * ddf7)}
+                "V7（衰減＋K＋ADX）": (ctx7, kdf * ddf7), "V7＋股利 D": (ctx7, v7d)}
 
     # 1. 本週已發布計畫，逐檔套用係數的近似權重
     sig = json.load(open("output/latest_signals.json", encoding="utf-8"))
@@ -155,8 +203,10 @@ def main():
         d = AGE_M if g >= AGE_S else 1.0
         wk_ = bool(weak.at[day, c]) if c in weak.columns and day in weak.index else False
         rows.append(dict(code=c, rank=a.get("rank"), weight=a["strategy_target_weight"],
-                         yoy3=None if pd.isna(yy) else round(float(yy), 4), age=g, k=k, decay=d, adx_exit=wk_))
-    for key, f in (("shadow_weight", lambda r: r["k"]), ("shadow_weight_dk", lambda r: r["k"] * r["decay"])):
+                         yoy3=None if pd.isna(yy) else round(float(yy), 4), age=g, k=k, decay=d, adx_exit=wk_,
+                         dg=float(dg.at[on, c]) if c in dg.columns else 1.0))
+    for key, f in (("shadow_weight", lambda r: r["k"]), ("shadow_weight_dk", lambda r: r["k"] * r["decay"]),
+                   ("shadow_weight_dkd", lambda r: min(max(r["k"] * r["dg"], lo), hi) * r["decay"])):
         s = sum(r["weight"] * f(r) for r in rows)
         for r in rows:
             r[key] = round(r["weight"] * f(r) * total / s, 5) if s else r["weight"]
@@ -166,18 +216,20 @@ def main():
     # 2. 同引擎回測三個版本（週五調倉），取實盤區間報酬與最新模型持股
     res = {}
     for name, (vctx, df) in variants.items():
+        E._LM = lambda c, w: 1.0
         if df is None:
-            E._AM = lambda c, w: 1.0
+            E._AM = lambda c, w, dm=1.0: 1.0
+        elif isinstance(df, tuple):
+            E._AM, E._LM = df
         else:
-            cols = {c: i for i, c in enumerate(df.columns)}
-            idx = {d: i for i, d in enumerate(df.index)}
-            arr = df.values
-            E._AM = lambda c, w, arr=arr, cols=cols, idx=idx: float(arr[idx[w], cols[c]]) if c in cols and w in idx else 1.0
+            f = lookup(df)
+            E._AM = lambda c, w, dm=1.0, f=f: f(c, w)
         r = SIM.run_reference(vctx, 5, "close", record=False)
         nav = r["nav"].set_index("date")["nav"] if "date" in r["nav"].columns else r["nav"]["nav"]
         res[name] = dict(live=segment(nav, LIVE_START), fixed=segment(nav, FIXED), cagr=r["cagr"], mdd=r["mdd"],
                          last=str(pd.Timestamp(nav.index[-1]).date()), holdings=holdings_of(r))
-    E._AM = lambda c, w: 1.0
+    E._AM = lambda c, w, dm=1.0: 1.0
+    E._LM = lambda c, w: 1.0
 
     snap = dict(rebalance_date=sig["rebalance_date"], strategy_version=sig["strategy_version"],
                 data_through=res["V6 原版"]["last"], holdings=rows,
@@ -194,18 +246,21 @@ def main():
              f"- 營收 K：近 3 月營收年增 >30% 資金係數 ×{HI_X}、<0 ×{LO_X}",
              f"- 衰減：targetA 連續成立 ≥{AGE_S} 交易日係數 ×{AGE_M}",
              f"- V7：衰減＋K＋ADX 弱趨勢出場（前日 ADX{ADX_N}<{ADX_TH} 且收盤<MA{ADX_MA}，2026-11-28 加入）",
+             f"- V7＋股利 D：近 {DG_N} 交易日公告股利合計較前期增 ×{DG_UP}、減 ×{DG_DN}（進場鎖定），"
+             f"與 K 相乘後截在 {KD_CLIP[0]}～{KD_CLIP[1]}，再乘衰減（2026-11-30 加入，參數 2026-11-29 固定，真正樣本外自 2026-11-29 起）",
              "每週六排程自動更新（research_notes/shadow_revenue.py）。", "",
              f"## 同引擎比較（週五調倉，資料至 {res['V6 原版']['last']}）", "",
              f"| 版本 | 實盤起點 {LIVE_START} 起 | 參數固定 {FIXED} 起 | 2015 起年化 | MDD |", "|---|---|---|---|---|"]
     for n, v in res.items():
         lines.append(f"| {n} | {pct(v['live'])} | {pct(v['fixed'])} | {v['cagr'] * 100:.2f}% | {v['mdd'] * 100:.2f}% |")
     lines += ["", f"## 本週已發布計畫（調倉日 {sig['rebalance_date']}）逐檔套用係數的近似權重", "",
-              "| 代號 | 名次 | 正式權重 | 近 3 月營收年增 | 訊號天數 | K | 衰減 | 只加營收 | 衰減＋營收 | ADX 出場 |",
-              "|---|---|---|---|---|---|---|---|---|---|"]
+              "| 代號 | 名次 | 正式權重 | 近 3 月營收年增 | 訊號天數 | K | 衰減 | 股利 D | 只加營收 | 衰減＋營收 | 衰減＋K×D | ADX 出場 |",
+              "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for h in rows:
         yy = "—" if h["yoy3"] is None else f"{h['yoy3'] * 100:+.1f}%"
-        lines.append(f"| {h['code']} | {h['rank']} | {h['weight'] * 100:.2f}% | {yy} | {h['age']} | ×{h['k']} | ×{h['decay']} | "
-                     f"{h['shadow_weight'] * 100:.2f}% | {h['shadow_weight_dk'] * 100:.2f}% | {'是' if h['adx_exit'] else '—'} |")
+        lines.append(f"| {h['code']} | {h['rank']} | {h['weight'] * 100:.2f}% | {yy} | {h['age']} | ×{h['k']} | ×{h['decay']} | ×{h['dg']} | "
+                     f"{h['shadow_weight'] * 100:.2f}% | {h['shadow_weight_dk'] * 100:.2f}% | "
+                     f"{h['shadow_weight_dkd'] * 100:.2f}% | {'是' if h['adx_exit'] else '—'} |")
     lines += ["", "## 模型持股（各版本自 2015 起連續回測到最新資料日的持股權重）", ""]
     codes = list(dict.fromkeys(c for v in res.values() for c in v["holdings"]))
     lines += ["| 代號 | " + " | ".join(res) + " |", "|---" * (len(res) + 1) + "|"]
