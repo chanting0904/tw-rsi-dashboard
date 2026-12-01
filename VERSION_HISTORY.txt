@@ -1,3 +1,9 @@
+V6.0.12
+2026-12-01
+- 修正資料更新失敗：公開資訊觀測站舊站 mopsov.twse.com.tw 改為只提供 RSA 金鑰交換的 AES-GCM 加密套件，Python 預設不允許，抓公告（t108sb27）與月營收時 SSL 握手失敗（SSLV3_ALERT_HANDSHAKE_FAILURE）。
+- 改為：官方資料連線僅對 mopsov 主機額外允許 AES256-GCM-SHA384、AES128-GCM-SHA256（仍限 TLS 1.2 以上），其他主機設定不變；月營收同步共用同一連線設定。
+- 新增測試 MopsovTlsTests；選股、權重、買賣規則與回測結果不變。
+
 V6.0.11
 2026-11-28
 - 修正 V6.0.8 帶出的價格檔問題：排程延到 13:30～17:00 執行、當天只公布上市行情時，sync_market 會改更新到前一交易日，但下一步 daily_update 仍把當天上市股價寫成今天的 prices.json（上櫃股全缺），網頁價格日期顯示今天、上櫃持股卻是舊價。現在 daily_update 在 17:00 前會跟著 output/data_status.json 的日期，當天行情不完整就整批用前一交易日。

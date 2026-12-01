@@ -7,6 +7,28 @@ import re
 
 import pandas as pd
 import requests
+from requests.adapters import HTTPAdapter
+import ssl
+
+# 公開資訊觀測站舊站 mopsov 自 2026-12-01 起只提供 RSA 金鑰交換的 AES-GCM 套件，
+# Python 預設套件清單不含，會 SSLV3_ALERT_HANDSHAKE_FAILURE。僅對該主機額外允許這兩個套件（仍限 TLS 1.2 以上）。
+MOPSOV = 'https://mopsov.twse.com.tw'
+MOPSOV_CIPHERS = 'DEFAULT:AES256-GCM-SHA384:AES128-GCM-SHA256'
+
+
+class _MopsovAdapter(HTTPAdapter):
+    def init_poolmanager(self, *args, **kwargs):
+        context = ssl.create_default_context()
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
+        context.set_ciphers(MOPSOV_CIPHERS)
+        kwargs['ssl_context'] = context
+        return super().init_poolmanager(*args, **kwargs)
+
+
+def official_session():
+    session = requests.Session()
+    session.mount(MOPSOV, _MopsovAdapter())
+    return session
 
 
 def number(value):
@@ -32,10 +54,11 @@ def date_string(value):
 
 def fetch(url, params=None, *, post=False):
     last = None
+    session = official_session()
     for _ in range(2):
         try:
-            response = (requests.post(url, data=params, timeout=20) if post
-                        else requests.get(url, params=params, timeout=20))
+            response = (session.post(url, data=params, timeout=20) if post
+                        else session.get(url, params=params, timeout=20))
             response.raise_for_status()
             return response.content
         except requests.RequestException as error:
