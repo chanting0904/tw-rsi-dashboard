@@ -17,14 +17,20 @@
       seen.add(code);return {code,shares:Number(normalized),name:match[2]||''};
     });
   }
-  function bandPrice(reference, side) {
+  // 證交所新制：2027-07-05 起 1000 元以上股票升降單位由 5 元降為 1 元。
+  const THOUSAND_TICK_ONE_FROM='2027-07-05';
+  const taipeiDate=(now=new Date())=>new Date(now.getTime()+8*3600e3).toISOString().slice(0,10);
+  function tickSize(price, date=taipeiDate()) {
+    return price<10?.01:price<50?.05:price<100?.1:price<500?.5:price<1000?1:(date>=THOUSAND_TICK_ONE_FROM?1:5);
+  }
+  function bandPrice(reference, side, date=taipeiDate()) {
     if (!Number.isFinite(reference) || reference<=0) return null;
     const raw=reference*(side==='BUY'?1.1:.9);
-    const tick=raw<10?.01:raw<50?.05:raw<100?.1:raw<500?.5:raw<1000?1:5;
+    const tick=tickSize(raw,date);
     const units=raw/tick;
     return Math.max(.01,Number(((side==='BUY'?Math.floor(units+1e-8):Math.ceil(units-1e-8))*tick).toFixed(2)));
   }
-  function planOrders({targets,holdings,quotes={},cash=null,capital=null,prices={},stress=true,commissionRate=.000399,minimum=1,saleTax=.003}) {
+  function planOrders({targets,holdings,quotes={},cash=null,capital=null,prices={},stress=true,tradeDate=taipeiDate(),commissionRate=.000399,minimum=1,saleTax=.003}) {
     if (capital!==null && (!Number.isFinite(capital)||capital<=0)) throw new Error('總資金須為正數。');
     if (cash!==null && (!Number.isFinite(cash)||cash<0)) throw new Error('可用現金須為非負金額。');
     if (![commissionRate,minimum,saleTax].every(n=>Number.isFinite(n)&&n>=0) || commissionRate>=1 || saleTax>=1) throw new Error('費率無效。');
@@ -46,7 +52,7 @@
       const side=change>0?'BUY':change<0?'SELL':'HOLD';
       const custom=Object.prototype.hasOwnProperty.call(prices,code);
       const base=Number(q.price);
-      const price=custom?prices[code]:(side==='HOLD'?base:(stress?bandPrice(base,side):base));
+      const price=custom?prices[code]:(side==='HOLD'?base:(stress?bandPrice(base,side,tradeDate):base));
       const issues=[];
       if (side!=='HOLD') {
         if (q.tradable!==true) issues.push('交易狀態待確認或不可交易');
@@ -77,7 +83,7 @@
       shortageNow:complete&&cash!==null?Math.max(0,buyCost-cash):null,
       afterSalesBalance:complete&&cash!==null?cash+sellNet-buyCost:null};
   }
-  const api={parseHoldings,bandPrice,planOrders};
+  const api={parseHoldings,bandPrice,tickSize,planOrders};
   if (typeof module!=='undefined'&&module.exports) module.exports=api;
   root.OrderPlanner=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

@@ -1,5 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict');
-const {parseHoldings,bandPrice,planOrders}=require('../order_planner.js');
+const {parseHoldings,bandPrice,tickSize,planOrders}=require('../order_planner.js');
 const quotes={'2033':{name:'佳大',price:59.8,date:'2026-10-16',tradable:true},'1303':{name:'南亞',price:307,tradable:true},'2892':{name:'第一金',price:41.4,tradable:true}};
 test('holdings accept shares, optional names, commas and explicit empty portfolio',()=>{
  assert.deepEqual(parseHoldings('2033 佳大 1,000\n1303,30'),[{code:'2033',name:'佳大',shares:1000},{code:'1303',name:'',shares:30}]);
@@ -11,6 +11,14 @@ test('blank, duplicates, negative, fractional and ambiguous quantities fail',()=
 test('limit-style estimates follow ordinary stock ticks',()=>{
  assert.equal(bandPrice(40.6,'BUY'),44.65);assert.equal(bandPrice(40.6,'SELL'),36.55);
  assert.equal(bandPrice(49.95,'BUY'),54.9);assert.equal(bandPrice(null,'BUY'),null);
+});
+test('thousand-dollar tick drops from 5 to 1 on 2027-07-05 (TWSE new rule)',()=>{
+ assert.equal(tickSize(1500,'2027-07-04'),5);assert.equal(tickSize(1500,'2027-07-05'),1);assert.equal(tickSize(999,'2027-07-04'),1);
+ assert.equal(bandPrice(2280,'BUY','2027-07-04'),2505);assert.equal(bandPrice(2280,'BUY','2027-07-05'),2508);
+ assert.equal(bandPrice(2280,'SELL','2027-07-04'),2055);assert.equal(bandPrice(2280,'SELL','2027-07-05'),2052);
+ const q={'2330':{price:2280,tradable:true}};
+ assert.equal(planOrders({targets:[{code:'2330',quantity:1}],holdings:[],quotes:q,tradeDate:'2027-07-04'}).rows[0].price,2505);
+ assert.equal(planOrders({targets:[{code:'2330',quantity:1}],holdings:[],quotes:q,tradeDate:'2027-07-05'}).rows[0].price,2508);
 });
 test('differences use personal holdings, never model trade labels',()=>{
  const r=planOrders({targets:[{code:'2033',quantity:85},{code:'1303',quantity:24}],holdings:parseHoldings('2033 100\n1303 30\n2892 80'),quotes,stress:false});
