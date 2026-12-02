@@ -160,7 +160,7 @@ def check(con, now=None):
 
 
 def session():
-    from v5_engine.official_sources import official_session
+    from v5_engine.official_tls import official_session
     s = official_session()
     s.headers["User-Agent"] = "Mozilla/5.0 (research data sync)"
     return s

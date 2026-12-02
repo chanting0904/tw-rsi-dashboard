@@ -1,3 +1,9 @@
+V6.0.13
+2026-12-02
+- 修正 V6.0.12 帶出的月營收更新失敗：月營收工作流程只安裝 requests，但 V6.0.12 讓它從 official_sources 載入連線設定，連帶需要 pandas 而 ModuleNotFoundError。
+- 改為：mopsov 加密套件設定移到只依賴 requests 的 v5_engine/official_tls.py，月營收與官方資料同步共用；official_sources 照舊可用。
+- 新增測試 test_monthly_revenue_does_not_need_pandas（模擬沒有 pandas 的環境載入月營收）；選股、權重、買賣規則與回測結果不變。
+
 V6.0.12
 2026-12-01
 - 修正資料更新失敗：公開資訊觀測站舊站 mopsov.twse.com.tw 改為只提供 RSA 金鑰交換的 AES-GCM 加密套件，Python 預設不允許，抓公告（t108sb27）與月營收時 SSL 握手失敗（SSLV3_ALERT_HANDSHAKE_FAILURE）。
