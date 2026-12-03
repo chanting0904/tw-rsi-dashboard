@@ -4,6 +4,10 @@ const quotes={'2033':{name:'佳大',price:59.8,date:'2026-10-16',tradable:true},
 test('holdings accept shares, optional names, commas and explicit empty portfolio',()=>{
  assert.deepEqual(parseHoldings('2033 佳大 1,000\n1303,30'),[{code:'2033',name:'佳大',shares:1000},{code:'1303',name:'',shares:30}]);
  assert.deepEqual(parseHoldings('空手'),[]);
+ const NL=String.fromCharCode(10);
+ assert.deepEqual(parseHoldings('大世科 71'+NL+'2412 104',{'大世科':'8099'}),[{code:'8099',name:'大世科',shares:71},{code:'2412',name:'',shares:104}]);
+ assert.throws(()=>parseHoldings('不存在 10',{'大世科':'8099'}),/找不到「不存在」/);
+ assert.throws(()=>parseHoldings('大世科 71'+NL+'8099 5',{'大世科':'8099'}),/重複/);
 });
 test('blank, duplicates, negative, fractional and ambiguous quantities fail',()=>{
  for(const text of ['', '2033 -1','2033 1.5','2033 1 000','2033 100\n2033 20','2033 1,00','2033 9007199254740992'])assert.throws(()=>parseHoldings(text));

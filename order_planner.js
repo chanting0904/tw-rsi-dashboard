@@ -3,16 +3,24 @@
   'use strict';
   const validCode = c => /^[1-9]\d{3}$/.test(String(c));
   const validQuantity = q => Number.isSafeInteger(q) && q >= 0;
-  function parseHoldings(text) {
+  // names：股票名稱 → 代號，讓使用者可只填「大世科 71」。
+  function parseHoldings(text, names={}) {
     text=String(text).trim();
     if (text==='空手') return [];
-    if (!text) throw new Error('請輸入每檔「代號 股數」；目前空手請輸入「空手」。');
+    if (!text) throw new Error('請輸入每檔「代號 股數」或「名稱 股數」；目前空手請輸入「空手」。');
     const seen=new Set();
     return text.split(/\r?\n/).filter(s=>s.trim()).map((line,i)=>{
-      const match=line.trim().match(/^([1-9]\d{3})[\s,，]+(?:(\S+)\s+)?([\d,]+)$/);
+      line=line.trim();
+      const byName=line.match(/^(\S*[^\d\s,，]\S*)[\s,，]+([\d,]+)$/);
+      if (byName && !/^[1-9]\d{3}$/.test(byName[1])) {
+        const code=Object.prototype.hasOwnProperty.call(names,byName[1])?String(names[byName[1]]):'';
+        if (!validCode(code)) throw new Error('第'+(i+1)+'行找不到「'+byName[1]+'」，請改填股票代號。');
+        line=code+' '+byName[1]+' '+byName[2];
+      }
+      const match=line.match(/^([1-9]\d{3})[\s,，]+(?:(\S+)\s+)?([\d,]+)$/);
       const code=match?.[1], raw=match?.[3]||'', normalized=raw.replace(/,/g,'');
       if (!match || (match[2] && /^\d+$/.test(match[2])) || !/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(raw) || !validQuantity(Number(normalized)))
-        throw new Error('第'+(i+1)+'行請填「股票代號 股數」，股數須為非負整數，單位是股。');
+        throw new Error('第'+(i+1)+'行請填「股票代號 股數」或「名稱 股數」，股數須為非負整數，單位是股。');
       if (seen.has(code)) throw new Error(code+' 重複輸入，請合併成一行。');
       seen.add(code);return {code,shares:Number(normalized),name:match[2]||''};
     });
