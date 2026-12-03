@@ -1,10 +1,10 @@
 {
   "state": "ready",
-  "rebalance_date": "2026-11-27",
-  "updated_at": "2026-11-26T22:26:04.665172+08:00",
+  "rebalance_date": "2026-12-04",
+  "updated_at": "2026-12-03T21:09:51.266727+08:00",
   "stage": "signal",
   "attempt": 1,
   "max_attempts": 3,
-  "run_id": "45838502846",
-  "canonical_hash": "a326ac3bc62603b3"
+  "run_id": "47112334692",
+  "canonical_hash": "12283910820005c5"
 }

@@ -1,6 +1,6 @@
 {
- "checked_for": "2026-11-27",
- "quote_day": "2026-11-26",
+ "checked_for": "2026-12-04",
+ "quote_day": "2026-12-03",
  "listed": {
   "1101": {
    "name": "台泥",
@@ -7510,6 +7510,10 @@
    "name": "宏于電機",
    "exchange": "TPEX"
   },
+  "7889": {
+   "name": "騰勢",
+   "exchange": "TPEX"
+  },
   "8024": {
    "name": "佑華",
    "exchange": "TPEX"
@@ -7968,8 +7972,8 @@
   }
  },
  "source_dates": {
-  "twse_listed": "2026-11-25",
-  "tpex_listed": "2026-11-26"
+  "twse_listed": "2026-12-02",
+  "tpex_listed": "2026-12-03"
  },
  "events": [
   {
@@ -19833,6 +19837,26 @@
    "effective_time": "080000"
   },
   {
+   "code": "4174",
+   "effective_date": "2026-11-30",
+   "status": "SUSPENDED",
+   "name": "浩鼎",
+   "source": "https://www.tpex.org.tw/openapi/v1/tpex_spendi_history",
+   "label": "暫停交易",
+   "observed_on": null,
+   "effective_time": "080000"
+  },
+  {
+   "code": "4174",
+   "effective_date": "2026-12-01",
+   "status": "TRADABLE",
+   "name": "浩鼎",
+   "source": "https://www.tpex.org.tw/openapi/v1/tpex_spendi_history",
+   "label": "恢復交易",
+   "observed_on": null,
+   "effective_time": "080000"
+  },
+  {
    "code": "4175",
    "effective_date": "2014-04-23",
    "status": "TRADABLE",
@@ -21164,12 +21188,12 @@
   },
   {
    "code": "4804",
-   "effective_date": "2026-11-27",
+   "effective_date": "2026-12-04",
    "status": "SUSPENDED",
    "name": "大略-KY",
    "source": "https://www.tpex.org.tw/openapi/v1/tpex_cmode",
    "label": "停止交易（本次官方狀態）",
-   "observed_on": "2026-11-27",
+   "observed_on": "2026-12-04",
    "effective_time": "000000"
   },
   {
@@ -29263,6 +29287,16 @@
    "effective_time": "000000"
   },
   {
+   "code": "7889",
+   "effective_date": "2026-12-01",
+   "status": "TRADABLE",
+   "name": "騰勢",
+   "source": "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O",
+   "label": "上市櫃",
+   "observed_on": null,
+   "effective_time": "000000"
+  },
+  {
    "code": "8008",
    "effective_date": "2013-07-12",
    "status": "DELISTED",
@@ -29714,12 +29748,12 @@
   },
   {
    "code": "8084",
-   "effective_date": "2026-11-27",
+   "effective_date": "2026-12-04",
    "status": "SUSPENDED",
    "name": "巨虹",
    "source": "https://www.tpex.org.tw/openapi/v1/tpex_cmode",
    "label": "停止交易（本次官方狀態）",
-   "observed_on": "2026-11-27",
+   "observed_on": "2026-12-04",
    "effective_time": "000000"
   },
   {
@@ -29751,6 +29785,26 @@
    "label": "上市櫃",
    "observed_on": null,
    "effective_time": "000000"
+  },
+  {
+   "code": "8087",
+   "effective_date": "2026-12-01",
+   "status": "SUSPENDED",
+   "name": "麗升能源",
+   "source": "https://www.tpex.org.tw/openapi/v1/tpex_spendi_history",
+   "label": "暫停交易",
+   "observed_on": null,
+   "effective_time": "080000"
+  },
+  {
+   "code": "8087",
+   "effective_date": "2026-12-02",
+   "status": "TRADABLE",
+   "name": "麗升能源",
+   "source": "https://www.tpex.org.tw/openapi/v1/tpex_spendi_history",
+   "label": "恢復交易",
+   "observed_on": null,
+   "effective_time": "080000"
   },
   {
    "code": "8088",
@@ -30260,16 +30314,6 @@
    "source": "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O",
    "label": "上市櫃",
    "observed_on": null,
-   "effective_time": "000000"
-  },
-  {
-   "code": "8291",
-   "effective_date": "2026-11-27",
-   "status": "SUSPENDED",
-   "name": "尚茂",
-   "source": "https://www.tpex.org.tw/openapi/v1/tpex_cmode",
-   "label": "停止交易（本次官方狀態）",
-   "observed_on": "2026-11-27",
    "effective_time": "000000"
   },
   {
@@ -31844,5 +31888,5 @@
   "tpex_delisted_2025": "https://www.tpex.org.tw/www/zh-tw/company/deListed?date=2025&paging-table=0&paging-size=10000&paging-offset=0&response=json",
   "tpex_delisted_2026": "https://www.tpex.org.tw/www/zh-tw/company/deListed?date=2026&paging-table=0&paging-size=10000&paging-offset=0&response=json"
  },
- "observed_at": "2026-11-26T22:25:47.018433+08:00"
+ "observed_at": "2026-12-03T21:09:26.012678+08:00"
 }

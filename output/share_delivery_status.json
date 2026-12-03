@@ -1,5 +1,5 @@
 {
- "as_of": "2026-11-26",
+ "as_of": "2026-12-03",
  "status": "PARTIAL",
  "sources": [
   {
@@ -32,7 +32,7 @@
    "source": "https://www.tpex.org.tw/www/zh-tw/bulletin/tdr?startDate=2016%2F01%2F01&endDate=2016%2F12%2F31&sect=&mkt=&code=&response=json&paging-table=0&paging-size=10000&paging-offset=0",
    "ok": true,
    "cached": false,
-   "records": 92
+   "records": 93
   },
   {
    "market": "twse",
@@ -181,22 +181,22 @@
   {
    "market": "twse",
    "year": 2026,
-   "source": "https://www.twse.com.tw/rwd/zh/announcement/LT185?startDate1=20260101&endDate1=20261126&selectType=&stockNo=&response=json",
+   "source": "https://www.twse.com.tw/rwd/zh/announcement/LT185?startDate1=20260101&endDate1=20261203&selectType=&stockNo=&response=json",
    "ok": true,
    "cached": false,
-   "records": 76
+   "records": 78
   },
   {
    "market": "tpex",
    "year": 2026,
-   "source": "https://www.tpex.org.tw/www/zh-tw/bulletin/tdr?startDate=2026%2F01%2F01&endDate=2026%2F11%2F26&sect=&mkt=&code=&response=json&paging-table=0&paging-size=10000&paging-offset=0",
+   "source": "https://www.tpex.org.tw/www/zh-tw/bulletin/tdr?startDate=2026%2F01%2F01&endDate=2026%2F12%2F03&sect=&mkt=&code=&response=json&paging-table=0&paging-size=10000&paging-offset=0",
    "ok": true,
    "cached": false,
-   "records": 92
+   "records": 93
   }
  ],
- "discovered": 1809,
- "registered": 1832,
+ "discovered": 1810,
+ "registered": 1833,
  "conflicts": [
   {
    "code": "8050",
