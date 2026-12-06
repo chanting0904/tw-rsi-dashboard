@@ -86,3 +86,11 @@ test('holdings exceeding entered total capital are rejected as inconsistent',()=
  const r=planOrders({targets:[{code:'2033',quantity:10}],holdings:parseHoldings('2033 100'),quotes,capital:100});
  assert.ok(r.netCash<0);assert.equal(r.withinCapital,false);assert.throws(()=>planOrders({targets:[],holdings:[],capital:-1}));
 });
+test('full-prepay disposal flags only active buys and sums their cost',()=>{
+ const q={'2033':{price:100,tradable:true,prepay:{label:'第二次處置（全額預收）',start:'2026-12-04',end:'2026-12-17'}},'1101':{price:50,tradable:true,prepay:{label:'x',start:'2026-11-01',end:'2026-11-10'}}};
+ const r=planOrders({targets:[{code:'2033',quantity:10},{code:'1101',quantity:10}],holdings:[],quotes:q,stress:false,tradeDate:'2026-12-11'});
+ const a=r.rows.find(x=>x.code==='2033'),b=r.rows.find(x=>x.code==='1101');
+ assert.equal(a.prepay.end,'2026-12-17');assert.equal(b.prepay,null);assert.equal(r.prepayCost,a.amount+a.fee);
+ const s=planOrders({targets:[],holdings:parseHoldings('2033 10'),quotes:q,stress:false,tradeDate:'2026-12-11'});
+ assert.equal(s.rows[0].prepay,null);assert.equal(s.prepayCost,0);
+});

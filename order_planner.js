@@ -53,7 +53,7 @@
       if (!validCode(code)||!validQuantity(row.shares)||held.has(code)) throw new Error('持股股數或代號無效。');
       held.set(code,row);
     }
-    let buyCost=0,sellNet=0,fees=0;
+    let buyCost=0,sellNet=0,fees=0,prepayCost=0;
     const rows=[...new Set([...target.keys(),...held.keys()])].sort().map(code=>{
       const t=target.get(code),h=held.get(code),q=quotes[code]||{};
       const current=h?.shares||0,goal=t?.quantity||0,change=goal-current;
@@ -70,11 +70,14 @@
       if (!Number.isFinite(amount)) throw new Error('交易金額過大。');
       const commission=amount?Math.max(minimum,Math.floor(amount*commissionRate+1e-9)):0;
       const tax=side==='SELL'?Math.floor(amount*saleTax+1e-9):0,fee=commission+tax;
+      // 第二次處置（全額預收）：下單時就要有現金，當天賣股款項不能抵。
+      const prepay=side==='BUY'&&q.prepay&&String(q.prepay.end||'')>=tradeDate?q.prepay:null;
       if (side==='BUY') buyCost+=amount+fee;
+      if (prepay) prepayCost+=amount+fee;
       if (side==='SELL') sellNet+=amount-fee;
       fees+=fee;
       return {code,name:t?.name||q.name||h?.name||code,current,target:goal,change,side,price,
-        price_date:q.date||null,status_date:q.status_date||null,custom_price:custom,amount,commission,tax,fee,issues};
+        price_date:q.date||null,status_date:q.status_date||null,custom_price:custom,amount,commission,tax,fee,issues,prepay};
     });
     const complete=!rows.some(r=>r.issues.length);
     const valuationMissing=rows.filter(r=>r.current>0 && (!Number.isFinite(Number(quotes[r.code]?.price))||Number(quotes[r.code]?.price)<=0)).map(r=>r.code);
@@ -85,7 +88,7 @@
     const budgetBalance=budgetComplete?capital-requiredCapital:null;
     if ([currentValue,netCash,requiredCapital,budgetBalance].some(n=>n!==null&&!Number.isFinite(n))) throw new Error('資產總金額過大。');
     if (![buyCost,sellNet,fees].every(Number.isFinite)) throw new Error('交易總金額過大。');
-    return {rows,buyCost,sellNet,fees,complete,cash,capital,currentValue,netCash,valuationMissing,budgetComplete,requiredCapital,budgetBalance,
+    return {rows,buyCost,sellNet,fees,prepayCost,complete,cash,capital,currentValue,netCash,valuationMissing,budgetComplete,requiredCapital,budgetBalance,
       withinCapital:budgetComplete&&netCash>=0&&budgetBalance>=-1e-7,
       canAffordNow:complete&&cash!==null&&cash>=buyCost,
       shortageNow:complete&&cash!==null?Math.max(0,buyCost-cash):null,
