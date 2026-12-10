@@ -1,7 +1,7 @@
 {
  "through": "2026-12-09",
  "historical_through": "2026-10-22",
- "checked_at": "2026-12-10T11:48:41.959572+08:00",
+ "checked_at": "2026-12-10T12:39:51.095526+08:00",
  "sources": [
   {
    "name": "2026-12-09:TWSE",
@@ -41,12 +41,12 @@
   {
    "name": "ann:sii",
    "source": "https://mopsov.twse.com.tw/mops/web/ajax_t108sb27",
-   "sha256": "4d44c33b2c9ba53753bdfcffb95d80695710e9a6c33696c7cac365cf2bee7ef1"
+   "sha256": "27f5f72799474bd8468f8ba450660b31585ae4e1005f87070bd00e3452c6744d"
   },
   {
    "name": "ann:otc",
    "source": "https://mopsov.twse.com.tw/mops/web/ajax_t108sb27",
-   "sha256": "5707bcfaadd55242e963c554d1b95dcddd4475224c6958136ca3362631b632a9"
+   "sha256": "c39b212a769d4dc0bcff36f0ebd7da4ee8a242985bfad296630bcd1d71dcca3e"
   }
  ],
  "financial_period": "2026Q3",
