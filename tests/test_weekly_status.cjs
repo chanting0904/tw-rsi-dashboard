@@ -9,6 +9,14 @@ test('correct prior-close plan is ready', () => assert.equal(weeklyReadiness(dat
 test('old page is waiting before Friday', () => assert.equal(weeklyReadiness({...data, rebal_date: '2026-10-07'}, '2026-10-14').title, '等待本週資料'));
 test('old green page cannot remain ready in next week', () => assert.equal(weeklyReadiness(data, '2026-10-19').state, 'waiting'));
 test('missing validation is never ready', () => assert.equal(weeklyReadiness({...data, sig_validated: false}, '2026-10-16').state, 'waiting'));
+test('unscheduled closure before the rebalance day moves the basis, not the rebalance day', () => {
+  // 週四 2026-10-15 臨時休市：週五計畫改用週三收盤。
+  const typhoon = {...data, sig_date: '2026-10-14', price_basis_date: '2026-10-14'};
+  assert.equal(weeklyReadiness(typhoon, '2026-10-16').state, 'waiting');
+  const result = weeklyReadiness({...typhoon, closures: ['2026-10-15']}, '2026-10-16');
+  assert.equal(result.state, 'ready');
+  assert.equal(result.expected, '2026-10-16');
+});
 test('wrong price basis is never ready', () => assert.equal(weeklyReadiness({...data, price_basis_date: '2026-10-14'}, '2026-10-16').state, 'waiting'));
 test('current failure takes precedence over matching date', () => assert.equal(weeklyReadiness(data, '2026-10-16', {rebalance_date:'2026-10-16', state:'failed'}).state, 'failed'));
 test('old failure cannot override this week', () => assert.equal(weeklyReadiness(data, '2026-10-16', {rebalance_date:'2026-10-08', state:'failed'}).state, 'ready'));

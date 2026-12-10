@@ -14,6 +14,8 @@ function weeklyReadiness(data, today = taipeiDate(), status = data.weekly_status
     return {state: 'failed', title: '交易日曆尚未更新', detail: '目前無法確認本週調倉日，請等待更新。'};
   }
   const holidays = new Set(data.holidays || []);
+  // 颱風等臨時休市：調倉日不變，但訊號基準日要往前找實際有交易的日子（與 publish_gate.prev_session_str 一致）。
+  const closures = new Set(data.closures || []);
   const iso = value => value.toISOString().slice(0, 10);
   const monday = new Date(day);
   monday.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
@@ -26,7 +28,7 @@ function weeklyReadiness(data, today = taipeiDate(), status = data.weekly_status
   if (!expected) return {state: 'waiting', title: '本週休市，沒有調倉計畫', detail: '下方保留最近一期資料。'};
   let prior = new Date(expected + 'T00:00:00Z');
   do { prior.setUTCDate(prior.getUTCDate() - 1); }
-  while ([0, 6].includes(prior.getUTCDay()) || holidays.has(iso(prior)));
+  while ([0, 6].includes(prior.getUTCDay()) || holidays.has(iso(prior)) || closures.has(iso(prior)));
   const basis = iso(prior);
   const current = status.rebalance_date === expected;
   const suffix = `調倉日 ${expected}｜資料基準 ${basis}。`;

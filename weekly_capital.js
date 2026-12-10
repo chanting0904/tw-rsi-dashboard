@@ -10,7 +10,9 @@
     const rate=current.buy_fee??.000399,min=current.minimum_commission??1,tax=current.fee_model?.stock_sale_tax??.003;
     if(![rate,min,tax].every(x=>Number.isFinite(x)&&x>=0)||rate>=1||tax>=1)throw Error('費用資料無效。');
     const fee=(amount,sell=false)=>amount>0?Math.max(min,Math.floor(amount*rate+1e-9))+(sell?Math.floor(amount*tax+1e-9):0):0;
-    const before=(previous.actions||[]).filter(a=>a.allocation_eligible!==false&&a.action!=='SELL'&&a.post_shares>0);
+    // 上週停牌或跌停賣不掉的持股仍在手上，推算股數時要保留；只有已歸零的下市股不算。
+    const previousWrittenOff=new Set((previous.restricted_assets||[]).filter(a=>a.policy==='zero'&&a.book_value===0).map(a=>String(a.code)));
+    const before=(previous.actions||[]).filter(a=>a.action!=='SELL'&&a.post_shares>0&&(a.allocation_eligible!==false||!previousWrittenOff.has(String(a.stock_code))));
     let source='reconstructed',held={};
     if(snapshot){
       if(snapshot.schema!==1||snapshot.rebalance_date!==previous.rebalance_date||snapshot.capital!==previousCapital||!Array.isArray(snapshot.holdings))throw Error('上週儲存試算與輸入不符。');

@@ -8,7 +8,7 @@
 """
 import os, sys, json, datetime
 from zoneinfo import ZoneInfo
-from publish_gate import load_holidays, last_trading_day_of_week, fingerprint
+from publish_gate import load_holidays, last_trading_day_of_week, fingerprint, confirmed_closures
 from v5_engine.config import StrategyConfig
 from version import RELEASE_VERSION, STRATEGY_VERSION
 from v5_engine.jsonio import validation_matches
@@ -166,6 +166,7 @@ DATA = {
     "expected_rebal_date": week_last.isoformat() if week_last else None,
     "calendar_years": list(_calendar),
     "holidays": sorted({day for days in _calendar.values() for day in days}),
+    "closures": sorted(confirmed_closures()),
     "weekly_status": _weekly_status,
     "sig_validated": validation_matches(SIG,_validation,perf) and _validation.get('verdict') == 'PASS' and _validation.get('strategy_version') == SIG.get('strategy_version', STRATEGY_VERSION) and _validation.get('rebalance_date') == SIG.get('rebalance_date') and _validation.get('release_version') == SIG.get('release_version'),
     "signal_mode": SIG.get("signal_mode", "CLOSE_SIMULATION"),

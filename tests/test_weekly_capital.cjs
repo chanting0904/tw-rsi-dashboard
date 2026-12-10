@@ -51,6 +51,15 @@ test('real tradable holdings are not written off by a historical zero record',()
 test('valid saved shares do not require an unused prior-week price reconstruction',()=>{
  const f=fixture();f.previous.actions[0].price=null;f.snapshot={schema:1,rebalance_date:f.previous.rebalance_date,capital:100000,holdings:[{code:'1101',shares:474},{code:'1102',shares:474}]};const p=weeklyCapitalPlan(f);check(p);assert.equal(p.source,'saved');assert.ok(p.rows.every(r=>r.change===0));
 });
+test('position blocked last week is still held when shares are reconstructed',()=>{
+ // 上週停牌（不可配置）、本週恢復買賣並換股後賣出：沒有儲存紀錄時也要列出賣單。
+ const f=fixture();Object.assign(f.previous.actions[0],{allocation_eligible:false,trading_status:'SUSPENDED'});
+ Object.assign(f.current.actions[0],{action:'SELL',allocation_eligible:false,current_shares:331,post_shares:0,target_weight:0,strategy_target_weight:0});f.quotes[1101].price=130;
+ const row=weeklyCapitalPlan(f).rows.find(r=>r.code==='1101');
+ assert.equal(row.current,331);assert.equal(row.change,-331);
+ f.previous.restricted_assets=[{code:'1101',book_value:0,policy:'zero'}];
+ assert.ok(!weeklyCapitalPlan(f).rows.some(r=>r.code==='1101'));
+});
 test('verified delivery after a restricted prior position is a share adjustment, not a buy',()=>{
  const f=fixture();f.previous.actions[0].allocation_eligible=false;f.current.actions[0].current_shares=948;f.quotes[1101].price=50;
  f.snapshot={schema:1,rebalance_date:f.previous.rebalance_date,capital:100000,holdings:[{code:'1101',shares:474},{code:'1102',shares:474}]};const p=weeklyCapitalPlan(f);check(p);assert.equal(p.rows.find(r=>r.code==='1101').current,948);assert.ok(p.rows.every(r=>r.change===0));
