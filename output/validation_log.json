@@ -1,8 +1,8 @@
 {
  "strategy_version": "V6",
- "release_version": "V6.0.14",
- "generated_at": "2026-12-03T21:09:49.240122+08:00",
- "rebalance_date": "2026-12-04",
+ "release_version": "V6.0.19",
+ "generated_at": "2026-12-10T21:08:49.295583+08:00",
+ "rebalance_date": "2026-12-11",
  "v5_consistency": true,
  "fixed_anchor": {
   "pass": true,
@@ -10,7 +10,7 @@
    "date": "2026-10-16",
    "cagr": 0.5081981101448945,
    "mdd": -0.3066301749349204,
-   "release_version": "V6.0.14",
+   "release_version": "V6.0.19",
    "selection_rules": {
     "selection_mode": "single_ranked_pool",
     "a_rank_method": "ewm",
@@ -52,8 +52,8 @@
    "fail": 0,
    "detail": [
     [
-     "2026-12-04",
-     6.6
+     "2026-12-11",
+     6.7
     ]
    ]
   },
@@ -104,6 +104,6 @@
   }
  },
  "verdict": "PASS",
- "signal_digest": "868470fbf6b8c67abf656a6e77d80a8fc9477e3ef0d0bbd4060d4f4c37ecde26",
- "performance_digest": "46cd0507436f5fe741efbba0afe9fc1d95dececfcb471d1480fce8745cfeda73"
+ "signal_digest": "370d33f102e84fda2e7604a534bd7ac154b55ad606e827a8c26f924383645e27",
+ "performance_digest": "997591eac02cba63f32ce8c8096432a8acaab899a7882b3334a84410baf2da9d"
 }

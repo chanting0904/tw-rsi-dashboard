@@ -1,6 +1,6 @@
 {
- "checked_for": "2026-12-04",
- "quote_day": "2026-12-03",
+ "checked_for": "2026-12-11",
+ "quote_day": "2026-12-10",
  "listed": {
   "1101": {
    "name": "台泥",
@@ -7691,7 +7691,7 @@
    "exchange": "TPEX"
   },
   "8155": {
-   "name": "博智電子",
+   "name": "博智",
    "exchange": "TPEX"
   },
   "8171": {
@@ -7972,8 +7972,8 @@
   }
  },
  "source_dates": {
-  "twse_listed": "2026-12-02",
-  "tpex_listed": "2026-12-03"
+  "twse_listed": "2026-12-09",
+  "tpex_listed": "2026-12-10"
  },
  "events": [
   {
@@ -21188,12 +21188,12 @@
   },
   {
    "code": "4804",
-   "effective_date": "2026-12-04",
+   "effective_date": "2026-12-11",
    "status": "SUSPENDED",
    "name": "大略-KY",
    "source": "https://www.tpex.org.tw/openapi/v1/tpex_cmode",
    "label": "停止交易（本次官方狀態）",
-   "observed_on": "2026-12-04",
+   "observed_on": "2026-12-11",
    "effective_time": "000000"
   },
   {
@@ -29748,12 +29748,12 @@
   },
   {
    "code": "8084",
-   "effective_date": "2026-12-04",
+   "effective_date": "2026-12-11",
    "status": "SUSPENDED",
    "name": "巨虹",
    "source": "https://www.tpex.org.tw/openapi/v1/tpex_cmode",
    "label": "停止交易（本次官方狀態）",
-   "observed_on": "2026-12-04",
+   "observed_on": "2026-12-11",
    "effective_time": "000000"
   },
   {
@@ -30040,7 +30040,7 @@
    "code": "8155",
    "effective_date": "2012-12-18",
    "status": "TRADABLE",
-   "name": "博智電子",
+   "name": "博智",
    "source": "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O",
    "label": "上市櫃",
    "observed_on": null,
@@ -31888,5 +31888,5 @@
   "tpex_delisted_2025": "https://www.tpex.org.tw/www/zh-tw/company/deListed?date=2025&paging-table=0&paging-size=10000&paging-offset=0&response=json",
   "tpex_delisted_2026": "https://www.tpex.org.tw/www/zh-tw/company/deListed?date=2026&paging-table=0&paging-size=10000&paging-offset=0&response=json"
  },
- "observed_at": "2026-12-03T21:09:26.012678+08:00"
+ "observed_at": "2026-12-10T21:08:29.324088+08:00"
 }
