@@ -63,6 +63,15 @@ class EveningReleaseTests(unittest.TestCase):
         self.assertEqual(self.mode(thursday, evening=True, now=dt.datetime(2026, 10, 29, 4, 33)), 'skip')
         self.assertEqual(self.mode(thursday, evening=True, daily=True, now=dt.datetime(2026, 10, 29, 4, 33)), 'daily')
 
+    def test_evening_run_delayed_past_noon_still_belongs_to_previous_evening(self):
+        # 2026-12-09 21:45 的排程延到 12-10 12:39 才開始，當天未收盤，不可當成當晚發布。
+        thursday, friday = dt.date(2026, 12, 10), dt.date(2026, 12, 11)
+        for clock in ((12, 39), (19, 59)):
+            self.assertEqual(self.mode(thursday, evening=True, now=dt.datetime(2026, 12, 10, *clock)), 'skip')
+            self.assertEqual(self.mode(thursday, evening=True, daily=True, now=dt.datetime(2026, 12, 10, *clock)), 'daily')
+        self.assertEqual(self.mode(thursday, evening=True, now=dt.datetime(2026, 12, 10, 21, 5)), 'full')
+        self.assertEqual(self.mode(friday, evening=True, now=dt.datetime(2026, 12, 11, 12, 39)), 'full')
+
     def test_fully_closed_week_does_not_publish(self):
         holidays = {f'2026-10-{day}' for day in range(26, 31)}
         self.assertEqual(self.mode(dt.date(2026, 10, 29), holidays=holidays, evening=True), 'skip')

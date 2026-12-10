@@ -96,7 +96,7 @@ jobs:
             git config user.name "rsi-bot"
             git config user.email "bot@rsi.local"
             git commit -m "auto update holidays from TWSE [skip ci]" -- holidays.json
-            python retry_runner.py -- git pull --rebase
+            python retry_runner.py -- git pull --rebase --autostash
             python retry_runner.py -- git push
           fi
       - name: 12 月每週一提醒補明年休市表（自動更新仍未取得時）
@@ -169,7 +169,7 @@ jobs:
           git add index.html holidays.json check_and_run.py publish_gate.py update_data.py v5_canonical.py local_db_updater.py daily_update.py output/
           if ! git diff --cached --quiet; then
             git commit -m "auto update page [skip ci]"
-            python retry_runner.py -- git pull --rebase
+            python retry_runner.py -- git pull --rebase --autostash
             python retry_runner.py -- git push
           fi
       - name: 明確要求 Pages 重建（bot 提交不會自行觸發 Pages）
@@ -191,7 +191,7 @@ jobs:
           done
           if ! git diff --cached --quiet; then
             git commit -m "record publication [skip ci]"
-            python retry_runner.py -- git pull --rebase
+            python retry_runner.py -- git pull --rebase --autostash
             python retry_runner.py -- git push
           fi
       - name: 有變動的資料庫上傳回 Release（失敗時也保留已更新的資料）

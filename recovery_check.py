@@ -20,9 +20,9 @@ def recovery_mode(today=None, *, evening=False, daily=False, now=None):
     release_day = (dt.date.fromisoformat(prev_trading_day_str(execution_day, holidays))
                    if execution_day else None)
     if evening:
-        # GitHub 排程可能延遲數小時：中午前才開始的晚間排程，屬於前一天晚上。
+        # GitHub 排程只會延遲、不會提早（曾延遲 15 小時）：晚上 8 點前才開始的晚間排程，屬於前一天晚上。
         # 延到隔天清晨仍要補發本週計畫；前一晚的延遲排程不可提早發布當天計畫。
-        scheduled_day = today if now.hour >= 12 else today - dt.timedelta(days=1)
+        scheduled_day = today if now.hour >= 20 else today - dt.timedelta(days=1)
         due = scheduled_day == release_day and today <= execution_day
     else:
         due = today == execution_day
