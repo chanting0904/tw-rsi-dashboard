@@ -173,7 +173,7 @@ def canonical_for(ctx, wp, trades_df, commit_sha):
         unknown = sum(asset.get('tradable_date') is None for asset in wp['pending_assets'])
         warnings.append(f"待領配股共 {len(wp['pending_assets'])} 筆，{unknown} 筆日期待確認；目前不用另外下單，原有股票仍照策略操作。")
     if LIVE_DAY is not None and wp['date']==LIVE_DAY and getattr(ctx,'live_action_prices',None):
-        warnings.append('本週部分股票遇除權息，已標示「除權息參考價」；實際成交價格仍以券商為準。')
+        warnings.append('本週部分股票遇除權息或減資恢復買賣，已標示「除權息／減資參考價」；實際成交價格仍以券商為準。')
     return {
         "strategy_version": STRATEGY_VERSION, "release_version": RELEASE_VERSION,
         "share_delivery_check": {k:delivery_status[k] for k in ['as_of','status','discovered','registered','conflicts'] if k in delivery_status},

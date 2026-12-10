@@ -44,7 +44,53 @@ def live_context(exit_original=True):
     return ctx
 
 
+def reduction_events(ctx, reference=43.71, reason='退還股款', known=True):
+    day=ctx.live_day
+    frame=lambda value:pd.DataFrame({'2400':[value]},index=[day])
+    ann=pd.DataFrame(columns=['symbol','公告日期','普通股每股面額'])
+    raw=ctx.close.loc[:ctx.signal_day]
+    return build_events(ann,raw,raw,reductions=[(frame(reason),frame(33.6),frame(reference))],as_of=ctx.signal_day if known else None)
+
+
+def reduction_context(**kwargs):
+    # 停牌期間（含訊號日）沒有收盤，1/9 調倉日恢復買賣。
+    ctx=live_context(False)
+    ctx.close.loc[:,'2400']=33.6
+    ctx.close.loc['2026-01-05':ctx.live_day,'2400']=float('nan')
+    ctx.adjusted_close=ctx.close.copy()
+    ctx.corporate_events=reduction_events(ctx,**kwargs)
+    ctx.share_delivery_events=[]
+    return ctx
+
+
 class ExRightsFlowTests(unittest.TestCase):
+    def test_cash_reduction_resuming_on_rebalance_day_converts_shares_and_refund(self):
+        ctx=reduction_context();result=run(ctx,end=ctx.live_day)
+        bought=int(result['trades_df'].query("side=='BUY' and code=='2400'")['shares'].iloc[0])
+        adjusted=result['trades_df'].query("side=='SHARE_ADJUST' and code=='2400'")
+        self.assertEqual(int(adjusted['shares'].sum()),int(bought*.7+1e-8)-bought)
+        self.assertAlmostEqual(result['receivables'][0]['amount'],bought*3)
+        signal=canonical_for(ctx,result['weekly_plans'][-1],result['trades_df'],'test')
+        action=next(a for a in signal['actions'] if a['stock_code']=='2400')
+        self.assertEqual(action['price'],43.71)
+        self.assertEqual(action['current_shares'],int(bought*.7+1e-8))
+        self.assertEqual((action['trading_status'],action['price_valid_from']),('TRADABLE','2026-01-09'))
+        self.assertTrue(action['allocation_eligible'] and action['sell_allowed'])
+        nav=result['nav']['nav'];fees=result['trades_df'].loc[result['trades_df']['date']==ctx.live_day,'fee'].fillna(0).sum()
+        self.assertAlmostEqual(nav.loc['2026-01-08']-fees,nav.loc['2026-01-09'],delta=bought*.01)
+
+    def test_loss_reduction_resuming_on_rebalance_day_has_no_cash_refund(self):
+        ctx=reduction_context(reference=48.,reason='彌補虧損');result=run(ctx,end=ctx.live_day)
+        event=ctx.corporate_events[ctx.live_day]['2400']
+        self.assertEqual((event['ratio'],event.get('cash')),(.7,None))
+        self.assertEqual(ctx.close.at[ctx.live_day,'2400'],48.)
+        self.assertFalse([r for r in result['receivables'] if r.get('known_on') is not None])
+
+    def test_held_reduction_that_cannot_be_reconciled_stops_the_plan(self):
+        for reason,reference in (('退還股款',20.),('其他',43.71)):
+            ctx=reduction_context(reference=reference,reason=reason)
+            with self.assertRaisesRegex(ValueError,'公告日期未核實'):run(ctx,end=ctx.live_day)
+
     def test_sell_original_on_ex_date_keeps_stock_and_cash_entitlements(self):
         ctx=live_context();result=run(ctx,end=ctx.live_day)
         old_buy=result['trades_df'].query("side=='BUY' and code=='2400'")['shares'].sum()

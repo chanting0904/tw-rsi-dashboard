@@ -51,7 +51,9 @@ def recommendation_metadata(ctx, wp, row):
         valid = np.flatnonzero((prices > 0) & (ctx.close.index <= basis))
         if len(valid):
             quote_date = ctx.close.index[valid[-1]]
-    current_quote = quote_date is not None and quote_date == basis
+    projection=(getattr(ctx,'live_action_prices',{}) or {}).get(code) if ctx.live_day is not None and day==ctx.live_day else None
+    # 減資恢復買賣當天：訊號日仍停牌沒有收盤，以交易所公布的恢復買賣參考價為準。
+    current_quote = quote_date is not None and (quote_date == basis or bool(projection and projection.get('resumes_trading')))
     status, label, source, known_name = 'TRADABLE', '', None, None
     event = status_at(ctx, code, day)
     status, label, source, known_name = event['status'], event.get('label', ''), event.get('source'), event.get('name')
@@ -62,7 +64,6 @@ def recommendation_metadata(ctx, wp, row):
         status, label = 'OUTSIDE_TARGET', '已退出目標但模擬持股尚未賣出'
     eligible = status == 'TRADABLE' and current_quote and planned
     note = ''
-    projection=(getattr(ctx,'live_action_prices',{}) or {}).get(code) if ctx.live_day is not None and day==ctx.live_day else None
     if not eligible and row['cur_sh'] > 0:
         note = label + '；僅保留歷史模擬紀錄，不列入下單或本金試算。'
     elif (row['action'] == 'BUY' and 0 < row['cur_sh'] < row['target_sh'] - 1):

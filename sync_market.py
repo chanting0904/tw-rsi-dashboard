@@ -119,18 +119,20 @@ def refresh(root=ROOT, through=None, *, getter=fetch):
 
         begin = (pd.Timestamp(cutoff) + pd.Timedelta(days=1)).strftime('%Y%m%d')
         end = through.replace('-', '')
+        # 恢復買賣日若正好是調倉日，前一晚的計畫就要知道換股與參考價，所以連已公告的未來減資一起抓。
+        ahead = (pd.Timestamp(through) + pd.Timedelta(days=REDUCTION_LOOKAHEAD_DAYS)).date().isoformat()
         jobs = [
             ('ex:TWSE', 'https://www.twse.com.tw/exchangeReport/TWT49U',
                 {'response': 'json', 'startDate': begin, 'endDate': end}, False),
             ('reduction:TWSE', 'https://www.twse.com.tw/exchangeReport/TWTAUU',
-                {'response': 'json', 'startDate': begin, 'endDate': end}, False),
+                {'response': 'json', 'startDate': begin, 'endDate': ahead.replace('-', '')}, False),
             ('ex:TPEx', 'https://www.tpex.org.tw/www/zh-tw/bulletin/exDailyQ',
                 {'startDate': begin[:4] + '/' + begin[4:6] + '/' + begin[6:],
                  'endDate': through.replace('-', '/'), 'response': 'json'}, False),
             # 櫃買用「減資恢復買賣參考價」歷史表（含最後交易日收盤價）；decap 只是預告表。
             ('reduction:TPEx', 'https://www.tpex.org.tw/www/zh-tw/bulletin/revivt',
                 {'startDate': begin[:4] + '/' + begin[4:6] + '/' + begin[6:],
-                 'endDate': through.replace('-', '/'), 'response': 'json'}, False),
+                 'endDate': ahead.replace('-', '/'), 'response': 'json'}, False),
             ('parvalue:TWSE', 'https://www.twse.com.tw/exchangeReport/TWTB8U',
                 {'response': 'json', 'startDate': begin, 'endDate': end}, False),
         ]
@@ -172,7 +174,13 @@ def refresh(root=ROOT, through=None, *, getter=fetch):
                         key = json.dumps([row['symbol'], row['公告日期'], row.get('股利所屬期間'), row.get('權利分派基準日')], ensure_ascii=False)
                         store.db.execute('INSERT OR REPLACE INTO announcements VALUES(?,?,?)', (key, json.dumps(row, ensure_ascii=False), source))
                 else:
-                    save_references(store, json.loads(body), identity, source, cutoff, through)
+                    document = json.loads(body)
+                    if identity.startswith('reduction:'):
+                        tables(document)    # 回應有效才清掉舊預告，避免改期後殘留
+                        forget_upcoming_reductions(store, identity, through)
+                        save_references(store, document, identity, source, cutoff, ahead, through)
+                    else:
+                        save_references(store, document, identity, source, cutoff, through)
             apply_manual_actions(store, Path(root) / MANUAL_ACTIONS, cutoff, through)
             jumps = unexplained_jumps(store, [day for day, markets in batches.items() if markets['TWSE']])
             if jumps:
@@ -239,6 +247,7 @@ def update_companies(store, getter, receipt):
 
 
 MANUAL_ACTIONS = 'corporate_actions_manual.json'
+REDUCTION_LOOKAHEAD_DAYS = 14   # 只要涵蓋到下一個調倉日（含連假）即可
 JUMP_LIMIT = 0.105   # 台股漲跌幅上限 10%；超過只可能來自公司行動（新上市前 5 日除外）
 
 
@@ -280,7 +289,16 @@ def unexplained_jumps(store, days):
     return found
 
 
-def save_references(store, document, identity, source, cutoff, through):
+def forget_upcoming_reductions(store, identity, through):
+    """未來的減資預告每次重抓重寫；恢復買賣日改期時不留下舊日期。"""
+    market = 'tse' if identity.endswith('TWSE') else 'otc'
+    store.db.execute('''DELETE FROM references_by_date WHERE day>? AND EXISTS(SELECT 1 FROM values_by_date v
+        WHERE v.day=references_by_date.day AND v.code=references_by_date.code AND v.dataset=?)''',
+        (through, f'capital_reduction_{market}:減資原因'))
+    store.db.execute('DELETE FROM values_by_date WHERE day>? AND dataset LIKE ?', (through, f'capital_reduction_{market}:%'))
+
+
+def save_references(store, document, identity, source, cutoff, through, upcoming_after=None):
     for table in tables(document):
         fields = table.get('fields', [])
         for values in table.get('data', []):
@@ -297,6 +315,9 @@ def save_references(store, document, identity, source, cutoff, through):
                 last = store.db.execute('SELECT close FROM bars WHERE code=? AND day<? ORDER BY day DESC LIMIT 1',
                     (code, day)).fetchone()
                 before = last[0] if last else None
+            if upcoming_after and day > upcoming_after and (before is None or reference is None):
+                print('減資預告尚無參考價，先略過：' + code + ' ' + day)
+                continue
             if before is None or reference is None or min(before, reference) <= 0:
                 raise ValueError('公司行動缺少有效參考價：' + code)
             store.db.execute('INSERT OR REPLACE INTO references_by_date VALUES(?,?,?,?,?)', (day, code, before, reference, source))

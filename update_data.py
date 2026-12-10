@@ -746,7 +746,7 @@ function renderOps() {
 
   blocks.forEach(block => block.rows.forEach(row => {
     const original = rows.find(item => item.code === row.code);
-    if (original?.price_kind === 'EX_RIGHTS_REFERENCE') row.line += '｜除權息參考價';
+    if (original?.price_kind === 'EX_RIGHTS_REFERENCE') row.line += '｜除權息／減資參考價';
     if (original?.recommendation_note) row.line += '｜⚠️ ' + original.recommendation_note;
   }));
   const box = $("ops");
@@ -781,7 +781,7 @@ function renderHoldings() {
       '<td class="num">' + P(h.target_weight, 2) + '</td>' +
       '<td class="num">' + P(h.current_weight, 2) + '</td>' +
       '<td class="num tgt">' + P((h.target_weight || 0) - (h.current_weight || 0), 2) + '</td>' +
-      '<td class="num">' + F(pxNow, 2) + (h.price_kind === 'EX_RIGHTS_REFERENCE' ? ' <span class="tag">除權息參考價</span>' : '') + ' <span style="color:var(--dim);font-size:11px">' + (h.px_date || DATA.price_basis_date || DATA.px_date || "") + '</span></td>' +
+      '<td class="num">' + F(pxNow, 2) + (h.price_kind === 'EX_RIGHTS_REFERENCE' ? ' <span class="tag">除權息／減資參考價</span>' : '') + ' <span style="color:var(--dim);font-size:11px">' + (h.px_date || DATA.price_basis_date || DATA.px_date || "") + '</span></td>' +
     '</tr>';
   }).join("");
 }

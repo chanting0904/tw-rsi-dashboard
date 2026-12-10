@@ -8,7 +8,7 @@ import unittest
 import zlib
 import hashlib
 from unittest.mock import patch
-from sync_market import apply_manual_actions, save_references, unexplained_jumps, update_financials
+from sync_market import apply_manual_actions, forget_upcoming_reductions, save_references, unexplained_jumps, update_financials
 
 import pandas as pd
 
@@ -118,6 +118,24 @@ class OfficialInputTests(unittest.TestCase):
             store.db.execute('INSERT INTO bars VALUES(?,?,?,?,?,?,?,?)', ('2026-10-28', '4207', 19, 19, 19, 19.25, 1000, 'TPEx'))
             save_references(store, {'stat': 'ok', 'tables': [{'fields': fields, 'data': [row]}]}, 'reduction:TPEx', 'test', '2026-11-06', '2026-11-09')
             self.assertEqual(store.db.execute('SELECT before,reference FROM references_by_date').fetchall(), [(19.25, 19.74)])
+            store.close()
+
+    def test_upcoming_reduction_is_saved_early_and_rescheduled_cleanly(self):
+        fields = ['恢復買賣日期', '股票代號', '名稱', '停止買賣前收盤價格', '恢復買賣參考價', '減資原因']
+        def document(day, reference='43.71'):
+            return {'stat': 'OK', 'fields': fields, 'data': [['115/12/14', '2431', '聯昌', '7.91', '10.87', '彌補虧損'],
+                                                           [day, '6108', '競國', '33.60', reference, '退還股款']]}
+        with tempfile.TemporaryDirectory() as folder:
+            store = MarketStore(folder)
+            rows = lambda: store.db.execute('SELECT day,code,before,reference FROM references_by_date ORDER BY day').fetchall()
+            for day in ('115/12/18', '115/12/21'):
+                forget_upcoming_reductions(store, 'reduction:TWSE', '2026-12-14')
+                save_references(store, document(day), 'reduction:TWSE', 'test', '2026-12-09', '2026-12-28', '2026-12-14')
+            self.assertEqual(rows(), [('2026-12-14', '2431', 7.91, 10.87), ('2026-12-21', '6108', 33.6, 43.71)])
+            self.assertEqual(store.db.execute("SELECT DISTINCT day FROM values_by_date WHERE code='6108'").fetchall(), [('2026-12-21',)])
+            forget_upcoming_reductions(store, 'reduction:TWSE', '2026-12-14')
+            save_references(store, document('115/12/21', '--'), 'reduction:TWSE', 'test', '2026-12-09', '2026-12-28', '2026-12-14')
+            self.assertEqual(rows(), [('2026-12-14', '2431', 7.91, 10.87)])
             store.close()
 
     def test_twse_par_value_change_is_an_adjustment_reference(self):

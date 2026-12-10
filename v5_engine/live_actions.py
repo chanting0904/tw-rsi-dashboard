@@ -29,10 +29,13 @@ def prepare_live_actions(ctx):
             continue
         if not required:continue
         previous=ctx.close.at[basis,code] if code in ctx.close.columns else float('nan')
+        reduction=str(event.get('kind','')).endswith('CAPITAL_REDUCTION')
+        # 減資換股期間停牌，訊號日沒有收盤；改用交易所公布的停牌前收盤與恢復買賣參考價。
+        if reduction:previous=event.get('before',float('nan'))
         if pd.isna(previous) or previous<=0:
             ctx.live_action_unverified.append(code)
             continue
-        reference=(float(previous)-cash)/ratio if ratio>0 else float('nan')
+        reference=float(event['reference']) if reduction else (float(previous)-cash)/ratio if ratio>0 else float('nan')
         if not math.isfinite(reference) or reference<=0:
             raise ValueError(f'無法核對除權息參考價：{code} {day.date()}')
         # Always derive from the actual basis row, making repeated runs stable.
@@ -41,4 +44,5 @@ def prepare_live_actions(ctx):
             if code in frame.columns:frame.loc[day,code]=reference
         ctx.live_action_events[code]=dict(event)
         ctx.live_action_prices[code]={'basis_date':str(basis.date()),'effective_date':str(day.date()),
-            'previous_close':float(previous),'cash_per_share':cash,'share_ratio':ratio,'reference_price':reference}
+            'previous_close':float(previous),'cash_per_share':cash,'share_ratio':ratio,'reference_price':reference,
+            'resumes_trading':reduction}

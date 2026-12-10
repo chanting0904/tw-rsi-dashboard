@@ -93,6 +93,11 @@ def build_events(announcements, close, adjusted, official_cash=None, stock_grant
                 ref=number(reference.get(code,pd.Series(dtype=float)).get(date))
                 if prior<=0 or ref<=0:continue
                 item=event(date,code)
+                upcoming=as_of is not None and date>pd.Timestamp(as_of)
+                if upcoming:
+                    # 交易所恢復買賣前就公布參考價；資料庫在訊號日已有這筆，代表當時已知。
+                    # 先標未對帳，下方換股比例核對成功才解除（持有時寧可停止，也不漏算）。
+                    item['unresolved_factor']=prior/ref
                 if '退還' in str(reason) or '現金' in str(reason):
                     # Exchange reference uses (old price - par * cancelled fraction) / retained fraction.
                     matching=ann[(ann['symbol'].astype(str)==code)&(ann['公告日期']<=date)]
@@ -105,6 +110,11 @@ def build_events(announcements, close, adjusted, official_cash=None, stock_grant
                     item.update(ratio=ratio,cash=par*(1-ratio),payment=None,kind='CASH_CAPITAL_REDUCTION')
                 elif '虧損' in str(reason):
                     item.update(ratio=round(prior/ref,3),kind='LOSS_CAPITAL_REDUCTION')
+                else:continue
+                item.update(before=prior,reference=ref)
+                if upcoming:
+                    item.pop('unresolved_factor')
+                    item.update(cash_known_on=pd.Timestamp(as_of),ratio_known_on=pd.Timestamp(as_of))
     # Typhoon/unscheduled exchange closures can postpone an announced ex date.
     # Move to the first actual market session; never silently drop an entitlement.
     sessions=close.dropna(how='all').index
