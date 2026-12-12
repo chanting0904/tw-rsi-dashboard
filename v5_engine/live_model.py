@@ -87,8 +87,10 @@ def restore_seed(seed,ledger):
             raise ValueError('Invalid opening model shares')
     ledger.receivables=copy.deepcopy(seed['receivables'])
     for row in ledger.receivables:
-        for key in ('payment','known_on'):
+        for key in ('payment','known_on','accrued'):
             if row.get(key) is not None:row[key]=pd.Timestamp(row[key])
+        # 種子內無發放日的舊應收沒有記錄權益日，從種子日起算推定入帳日。
+        if row.get('payment') is None and row.get('accrued') is None:row['accrued']=pd.Timestamp(seed['date'])
     ledger.pending=copy.deepcopy(seed['pending'])
     for row in ledger.pending:row['ex_date']=pd.Timestamp(row['ex_date'])
     for code,pos in positions.items():

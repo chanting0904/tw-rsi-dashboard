@@ -31,13 +31,17 @@
   function tickSize(price, date=taipeiDate()) {
     return price<10?.01:price<50?.05:price<100?.1:price<500?.5:price<1000?1:(date>=THOUSAND_TICK_ONE_FROM?1:5);
   }
-  function bandPrice(reference, side, date=taipeiDate()) {
+  function bandPrice(reference, side, date=taipeiDate(), pct=.1) {
     if (!Number.isFinite(reference) || reference<=0) return null;
-    const raw=reference*(side==='BUY'?1.1:.9);
+    const raw=reference*(side==='BUY'?1+pct:1-pct);
     const tick=tickSize(raw,date);
     const units=raw/tick;
     return Math.max(.01,Number(((side==='BUY'?Math.floor(units+1e-8):Math.ceil(units-1e-8))*tick).toFixed(2)));
   }
+  // 建議掛單限價：基準收盤價買進＋1%／賣出－1%（研究：買進每多 0.5% 滑價，年化約少 10 點）。
+  // ±10% 壓力價只用來預留資金，不是建議掛單價。
+  const SUGGESTED_LIMIT_PCT=.01;
+  const suggestedPrice=(reference, side, date=taipeiDate())=>bandPrice(reference, side, date, SUGGESTED_LIMIT_PCT);
   function planOrders({targets,holdings,quotes={},cash=null,capital=null,prices={},stress=true,tradeDate=taipeiDate(),commissionRate=.000399,minimum=1,saleTax=.003}) {
     if (capital!==null && (!Number.isFinite(capital)||capital<=0)) throw new Error('總資金須為正數。');
     if (cash!==null && (!Number.isFinite(cash)||cash<0)) throw new Error('可用現金須為非負金額。');
@@ -76,7 +80,8 @@
       if (prepay) prepayCost+=amount+fee;
       if (side==='SELL') sellNet+=amount-fee;
       fees+=fee;
-      return {code,name:t?.name||q.name||h?.name||code,current,target:goal,change,side,price,
+      const suggested=side==='HOLD'?null:suggestedPrice(base,side,tradeDate);
+      return {code,name:t?.name||q.name||h?.name||code,current,target:goal,change,side,price,suggested,
         price_date:q.date||null,status_date:q.status_date||null,custom_price:custom,amount,commission,tax,fee,issues,prepay};
     });
     const complete=!rows.some(r=>r.issues.length);
@@ -94,7 +99,7 @@
       shortageNow:complete&&cash!==null?Math.max(0,buyCost-cash):null,
       afterSalesBalance:complete&&cash!==null?cash+sellNet-buyCost:null};
   }
-  const api={parseHoldings,bandPrice,tickSize,planOrders};
+  const api={parseHoldings,bandPrice,suggestedPrice,tickSize,planOrders};
   if (typeof module!=='undefined'&&module.exports) module.exports=api;
   root.OrderPlanner=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

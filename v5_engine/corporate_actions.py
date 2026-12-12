@@ -9,6 +9,21 @@ import math
 import pandas as pd
 import numpy as np
 
+# 官方資料沒有發放日（減資退款、畸零股現金、無公告的除息）時，
+# 保守假設在除權息／恢復交易日後 45 個日曆天入帳，避免永遠卡在應收。
+# 只適用實盤起點（V5 持股快照 2026-10-16）之後的權益：歷史回測與固定基準維持原算法。
+UNKNOWN_PAYMENT_DAYS = 45
+UNKNOWN_PAYMENT_FROM = pd.Timestamp('2026-10-16')
+
+
+def receivable_due(row):
+    if row.get('payment') is not None:
+        return row['payment']
+    accrued = row.get('accrued')
+    if accrued is None or pd.Timestamp(accrued) < UNKNOWN_PAYMENT_FROM:
+        return None
+    return pd.Timestamp(accrued)+pd.Timedelta(days=UNKNOWN_PAYMENT_DAYS)
+
 
 def number(value):
     value = pd.to_numeric(value, errors='coerce')
@@ -246,7 +261,7 @@ class CorporateLedger:
             if event.get('cash',0)>0 and issued:
                 amount=issued*event['cash']
                 payment=event.get('payment')
-                self.receivables.append({'code':code,'amount':amount,'payment':payment,'known_on':event.get('cash_known_on')})
+                self.receivables.append({'code':code,'amount':amount,'payment':payment,'known_on':event.get('cash_known_on'),'accrued':day})
                 records.append({'date':day,'code':code,'pool':pos['pool'],'side':'DIVIDEND',
                     'shares':0,'price':0.,'amount':amount,'reason':'CASH_ENTITLEMENT','full':False,'is_new':False})
                 self.audit.append({'date':str(day.date()),'code':code,'kind':'CASH_ENTITLEMENT',
@@ -274,7 +289,7 @@ class CorporateLedger:
                 if abs(remainder)<1e-8:remainder=0.
                 price=number(prices.get(code))
                 if remainder and price<=0:raise ValueError(f'無法估值畸零股權益 {day} {code}')
-                if remainder:self.receivables.append({'code':code,'amount':remainder*price,'payment':None})
+                if remainder:self.receivables.append({'code':code,'amount':remainder*price,'payment':None,'accrued':day})
                 pos['shares']=new
                 if new:pos['avg']=pos['avg']*shares/new
                 records.append({'date':day,'code':code,'pool':pos['pool'],'side':'SHARE_ADJUST',
@@ -286,8 +301,13 @@ class CorporateLedger:
         records.extend(self.unlock(day,positions,known_through=known_through))
         unsettled=[]
         for row in self.receivables:
-            payment_known=known_through is None or (row.get('known_on') is not None and row['known_on']<=pd.Timestamp(known_through))
-            if payment_known and row['payment'] is not None and row['payment']<=day:cash+=row['amount']
+            due=receivable_due(row)
+            if row.get('payment') is None:
+                # 推定入帳日只依日期，不需等公告；資料在入帳前公布發放日時仍以公告為準。
+                payment_known=True
+            else:
+                payment_known=known_through is None or (row.get('known_on') is not None and row['known_on']<=pd.Timestamp(known_through))
+            if payment_known and due is not None and due<=day:cash+=row['amount']
             else:unsettled.append(row)
         self.receivables=unsettled
         return cash,records

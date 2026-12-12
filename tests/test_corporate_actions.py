@@ -42,6 +42,23 @@ class CorporateActionTests(unittest.TestCase):
         cash,_=ledger.advance(day,{'2330':{'shares':10,'pool':'A'}},1000,{'2330':95})
         self.assertEqual((cash,ledger.value),(1000,50))
 
+    def test_unknown_payment_settles_after_fallback_days(self):
+        from v5_engine.corporate_actions import UNKNOWN_PAYMENT_DAYS
+        day=pd.Timestamp('2026-11-02');due=day+pd.Timedelta(days=UNKNOWN_PAYMENT_DAYS)
+        ledger=CorporateLedger({day:{'2330':{'cash':5.,'payment':None}}})
+        cash,_=ledger.advance(day,{'2330':{'shares':10,'pool':'A'}},1000,{'2330':95},known_through=day)
+        cash,_=ledger.advance(due-pd.Timedelta(days=1),{},cash,{},known_through=due)
+        self.assertEqual((cash,ledger.value),(1000,50))
+        cash,_=ledger.advance(due,{},cash,{},known_through=due)
+        self.assertEqual((cash,ledger.value),(1050,0))
+
+    def test_unknown_payment_before_live_start_keeps_historical_accounting(self):
+        day=pd.Timestamp('2026-01-05')
+        ledger=CorporateLedger({day:{'2330':{'cash':5.,'payment':None}}})
+        cash,_=ledger.advance(day,{'2330':{'shares':10,'pool':'A'}},1000,{'2330':95})
+        cash,_=ledger.advance(day+pd.Timedelta(days=400),{},cash,{})
+        self.assertEqual((cash,ledger.value),(1000,50))
+
     def test_unresolved_company_event_stops_instead_of_inventing_profit(self):
         day=pd.Timestamp('2026-01-05')
         ledger=CorporateLedger({day:{'2330':{'unresolved_factor':.8}}})

@@ -21,13 +21,18 @@
         lastSides=Object.fromEntries(plan.rows.map(r=>[r.code,r.side]));
         const table=$('order-table');table.replaceChildren();
         const head=table.createTHead().insertRow();
-        for(const label of ['股票','動作','這次買賣股數','目前 → 目標','委託價試算','預估扣款／淨入款']){const th=document.createElement('th');th.textContent=label;head.appendChild(th);}
+        for(const label of ['股票','動作','這次買賣股數','目前 → 目標','建議掛單限價','資金試算價（可修改）','預估扣款／淨入款']){const th=document.createElement('th');th.textContent=label;head.appendChild(th);}
         const body=table.createTBody();
         const sorted=plan.rows.filter(r=>r.current||r.target).sort((a,b)=>({SELL:0,BUY:1,HOLD:2}[a.side]-{SELL:0,BUY:1,HOLD:2}[b.side])||a.code.localeCompare(b.code));
         for(const row of sorted){
           const tr=body.insertRow();if(row.side==='SELL'&&row.target>0)tr.className='is-reduction';tr.insertCell().textContent=row.code+' '+row.name;
           tr.insertCell().textContent=sideLabel(row);tr.insertCell().textContent=Math.abs(row.change)+' 股';
           tr.insertCell().textContent=row.current+' → '+row.target;
+          const limit=tr.insertCell();
+          if(row.side!=='HOLD'&&Number.isFinite(row.suggested)){
+            limit.textContent=String(row.suggested);
+            const hint=document.createElement('div');hint.className='note';hint.textContent=row.side==='BUY'?'基準價＋1%':'基準價－1%';limit.appendChild(hint);
+          }else limit.textContent='—';
           const cell=tr.insertCell();
           if(row.side!=='HOLD'){
             const input=document.createElement('input');input.type='number';input.min='.01';input.step='.01';input.className='order-price';

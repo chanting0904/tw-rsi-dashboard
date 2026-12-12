@@ -94,3 +94,13 @@ test('full-prepay disposal flags only active buys and sums their cost',()=>{
  const s=planOrders({targets:[],holdings:parseHoldings('2033 10'),quotes:q,stress:false,tradeDate:'2026-12-11'});
  assert.equal(s.rows[0].prepay,null);assert.equal(s.prepayCost,0);
 });
+
+test('suggested limit is base ±1% and separate from stress budget price',()=>{
+ const {suggestedPrice}=require('../order_planner.js');
+ assert.equal(suggestedPrice(40.6,'BUY'),41);assert.equal(suggestedPrice(40.6,'SELL'),40.2);assert.equal(suggestedPrice(null,'BUY'),null);
+ const plan=planOrders({targets:[{code:'2330',quantity:10}],holdings:[{code:'2412',shares:5}],
+   quotes:{'2330':{price:40.6,tradable:true},'2412':{price:40.6,tradable:true}},stress:true,tradeDate:'2026-12-14'});
+ const buy=plan.rows.find(r=>r.code==='2330'),sell=plan.rows.find(r=>r.code==='2412');
+ assert.equal(buy.price,44.65);assert.equal(buy.suggested,41);
+ assert.equal(sell.price,36.55);assert.equal(sell.suggested,40.2);
+});
