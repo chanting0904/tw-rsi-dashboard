@@ -7,6 +7,10 @@ V7（2026-11-28 加入）：衰減＋K＋ADX 弱趨勢出場（前日 ADX14<25 �
 V7＋股利 D（2026-11-30 加入，參數 2026-11-29 固定）：股利成長 D＝近 250 交易日公告的現金＋股票股利合計
   較前 250 日增加（或由 0 開始配）×1.5、減少（或停發）×0.5，需有 ≥500 交易日公告歷史；D 在進場時鎖定，
   每週與當期 K 相乘後截在 0.5～1.5，再乘衰減係數。
+SRc＋衰減（2026-12-13 加入，2027-02 複審主案，參數 2026-12-12 固定）：候選（want_rank）內依月營收年增連續月數
+  STREAK（截 ±24）與 RMA3_6＝log(近 3 月平均營收÷近 6 月平均) 各自百分位前 30% ×1.5、後 30% ×0.5，兩者相乘截 0.5～1.5，
+  進場鎖定；再乘衰減。STREAK＋衰減為備案（只用 STREAK）。兩者都不含股利 D。2026-10-02～12-11 已用於研究選參，
+  只當參考；真正樣本外自 2026-12-12 起。
 每週排程執行一次：
   1. 本週已發布計畫：逐檔記下營收年增、訊號天數、K 與衰減係數，及套用後的近似權重
   2. 同一套引擎跑 V6 原版、V6+K、V6+衰減+K、V7、V7+D（週五調倉）：實盤起點 2026-10-02 與參數固定日 2026-11-23
@@ -32,11 +36,12 @@ HERE = Path(__file__).resolve().parent
 LOG = HERE / "shadow_revenue.jsonl"
 REPORT = HERE / "shadow_revenue.md"
 DB = ROOT / "local_db" / "monthly_revenue.sqlite3"
-LIVE_START, FIXED = "2026-10-02", "2026-11-23"
+LIVE_START, FIXED, SR_FIXED = "2026-10-02", "2026-11-23", "2026-12-12"
 HI, HI_X, LO, LO_X = 0.3, 1.5, 0.0, 0.5
 AGE_S, AGE_M = 45, 0.1
 ADX_N, ADX_TH, ADX_MA = 14, 25, 20
 DG_N, DG_HIST, DG_UP, DG_DN, KD_CLIP = 250, 500, 1.5, 0.5, (0.5, 1.5)
+SR_TOP, SR_BOT, SR_HI, SR_LO, SR_CAP = 0.7, 0.3, 1.5, 0.5, 24
 
 
 def load_adx_market(M, config):
@@ -107,6 +112,66 @@ def dividend_growth_daily(index, columns):
     return m.shift(1).fillna(1.0)
 
 
+def revenue_factors_daily(index, columns):
+    """STREAK（單月營收年增連續月數，截 ±24）與 RMA3_6；available 對齊到當日或之後首個交易日，
+    最多沿用 70 個交易日，再 shift(1)（與 12-12 研究定義相同）。"""
+    con = sqlite3.connect(DB)
+    d = pd.read_sql("SELECT ym, code, revenue, available FROM revenue", con)
+    con.close()
+    d["ym"] = pd.PeriodIndex(d.ym, freq="M")
+    rev = d.pivot(index="ym", columns="code", values="revenue").astype(float)
+    full = pd.period_range(rev.index.min(), rev.index.max(), freq="M")
+    rev = rev.reindex(full)
+    av = d.pivot(index="ym", columns="code", values="available").reindex(full)
+
+    def daily(m):
+        s = m.replace([np.inf, -np.inf], np.nan).stack().rename("v").reset_index()
+        s.columns = ["ym", "code", "v"]
+        a = av.stack().rename("a").reset_index()
+        a.columns = ["ym", "code", "a"]
+        s = s.merge(a, on=["ym", "code"])
+        s["a"] = pd.to_datetime(s["a"])
+        p = index.searchsorted(s["a"].values)
+        s = s[p < len(index)].assign(a=index[p[p < len(index)]])
+        s = s.sort_values(["a", "ym"]).drop_duplicates(["a", "code"], keep="last")
+        return s.pivot(index="a", columns="code", values="v").reindex(index).ffill(limit=70).reindex(columns=columns).shift(1)
+
+    Y = (rev / rev.shift(12) - 1).values
+    st = np.full(Y.shape, np.nan)
+    prev = np.zeros(Y.shape[1])
+    for i in range(len(full)):
+        yy = Y[i]
+        cur = np.where(yy > 0, np.where(prev > 0, prev + 1, 1), np.where(yy < 0, np.where(prev < 0, prev - 1, -1), 0))
+        cur = np.where(np.isnan(yy), np.nan, cur)
+        prev = np.nan_to_num(cur)
+        st[i] = np.clip(cur, -SR_CAP, SR_CAP)
+    streak = daily(pd.DataFrame(st, index=full, columns=rev.columns))
+    rma = daily(np.log(rev.rolling(3).mean() / rev.rolling(6).mean()).where(rev.rolling(6).count() == 6))
+    return streak, rma
+
+
+def rank_mult(values):
+    """候選內百分位：前 30% ×1.5、後 30% ×0.5，缺值 ×1。"""
+    p = pd.Series(values, dtype=float).rank(pct=True)
+    return p.apply(lambda x: 1.0 if pd.isna(x) else (SR_HI if x >= SR_TOP else (SR_LO if x <= SR_BOT else 1.0)))
+
+
+def sr_locker(fS, fR=None):
+    """回傳 _LM(c, wk, want_rank)：每週對候選算一次係數並快取，進場時鎖定。"""
+    cache = {}
+
+    def lm(c, wk, wr=None):
+        if wr is None:
+            return 1.0
+        if wk not in cache:
+            m = rank_mult({x: fS(x, wk) for x in wr})
+            if fR is not None:
+                m = (m * rank_mult({x: fR(x, wk) for x in wr})).clip(KD_CLIP[0], KD_CLIP[1])
+            cache[wk] = m.to_dict()
+        return float(cache[wk].get(c, 1.0))
+    return lm
+
+
 def lookup(df):
     cols = {c: i for i, c in enumerate(df.columns)}
     idx = {d: i for i, d in enumerate(df.index)}
@@ -129,19 +194,19 @@ def patch_engine():
     SS.refresh_security_status = lambda *a, **k: json.load(open("output/security_status.json", encoding="utf-8"))
     src = inspect.getsource(E.execute_week)
     held = ' * _AM(code2, wk, pos[code2].get("dm", 1.0))'
-    new = ' * _AM(code2, wk, _LM(code2, wk))'
+    new = ' * _AM(code2, wk, _LM(code2, wk, want_rank))'
     for a, add in (('ccoef[code2] = pos[code2]["wc"]', held), ('ccoef[code2] = coef_of(want_rank.get(code2, 8))', new),
                    ('ccoef2[code2] = pos[code2]["wc"]', held), ('ccoef2[code2] = coef_of(want_rank.get(code2, 8))', new)):
         if src.count(a) != 1:
             raise SystemExit("引擎資金係數程式已變更，影子紀錄需更新：" + a)
         src = src.replace(a, a + add)
-    for a, b in (("cur.update(wc=coef_of(want_rank.get(c,8))", "cur.update(dm=_LM(c,wk),wc=coef_of(want_rank.get(c,8))"),
-                 ("'wc':coef_of(want_rank.get(c,8)),'rank'", "'dm':_LM(c,wk),'wc':coef_of(want_rank.get(c,8)),'rank'")):
+    for a, b in (("cur.update(wc=coef_of(want_rank.get(c,8))", "cur.update(dm=_LM(c,wk,want_rank),wc=coef_of(want_rank.get(c,8))"),
+                 ("'wc':coef_of(want_rank.get(c,8)),'rank'", "'dm':_LM(c,wk,want_rank),'wc':coef_of(want_rank.get(c,8)),'rank'")):
         if src.count(a) != 1:
             raise SystemExit("引擎進場係數程式已變更，影子紀錄需更新：" + a)
         src = src.replace(a, b)
     E._AM = lambda c, w, dm=1.0: 1.0
-    E._LM = lambda c, w: 1.0
+    E._LM = lambda c, w, wr=None: 1.0
     exec(src, E.__dict__)
     SIM.execute_week = E.execute_week
     return E, SIM
@@ -184,9 +249,15 @@ def main():
     dg = dividend_growth_daily(y.index, y.columns)
     kL, d7L, dgL = lookup(kdf), lookup(ddf7), lookup(dg)
     lo, hi = KD_CLIP
-    v7d = (lambda c, w, dm: min(max(kL(c, w) * dm, lo), hi) * d7L(c, w), dgL)
+    v7d = (lambda c, w, dm: min(max(kL(c, w) * dm, lo), hi) * d7L(c, w), lambda c, w, wr=None: dgL(c, w))
+    streak, rma = revenue_factors_daily(y.index, y.columns)
+    dL = lookup(ddf)
+    fS = lambda c, w: float(streak.at[w, c]) if c in streak.columns and w in streak.index else np.nan
+    fR = lambda c, w: float(rma.at[w, c]) if c in rma.columns and w in rma.index else np.nan
+    am_decay = lambda c, w, dm=1.0: dm * dL(c, w)
     variants = {"V6 原版": (ctx, None), "V6 + 營收 K": (ctx, kdf), "V6 + 衰減 + 營收 K": (ctx, kdf * ddf),
-                "V7（衰減＋K＋ADX）": (ctx7, kdf * ddf7), "V7＋股利 D": (ctx7, v7d)}
+                "V7（衰減＋K＋ADX）": (ctx7, kdf * ddf7), "V7＋股利 D": (ctx7, v7d),
+                "SRc＋衰減（複審主案）": (ctx, ("SR", fS, fR)), "STREAK＋衰減（備案）": (ctx, ("SR", fS, None))}
 
     # 1. 本週已發布計畫，逐檔套用係數的近似權重
     sig = json.load(open("output/latest_signals.json", encoding="utf-8"))
@@ -216,9 +287,11 @@ def main():
     # 2. 同引擎回測三個版本（週五調倉），取實盤區間報酬與最新模型持股
     res = {}
     for name, (vctx, df) in variants.items():
-        E._LM = lambda c, w: 1.0
+        E._LM = lambda c, w, wr=None: 1.0
         if df is None:
             E._AM = lambda c, w, dm=1.0: 1.0
+        elif isinstance(df, tuple) and df[0] == "SR":
+            E._AM, E._LM = am_decay, sr_locker(df[1], df[2])
         elif isinstance(df, tuple):
             E._AM, E._LM = df
         else:
@@ -226,14 +299,14 @@ def main():
             E._AM = lambda c, w, dm=1.0, f=f: f(c, w)
         r = SIM.run_reference(vctx, 5, "close", record=False)
         nav = r["nav"].set_index("date")["nav"] if "date" in r["nav"].columns else r["nav"]["nav"]
-        res[name] = dict(live=segment(nav, LIVE_START), fixed=segment(nav, FIXED), cagr=r["cagr"], mdd=r["mdd"],
+        res[name] = dict(live=segment(nav, LIVE_START), fixed=segment(nav, FIXED), sr=segment(nav, SR_FIXED), cagr=r["cagr"], mdd=r["mdd"],
                          last=str(pd.Timestamp(nav.index[-1]).date()), holdings=holdings_of(r))
     E._AM = lambda c, w, dm=1.0: 1.0
-    E._LM = lambda c, w: 1.0
+    E._LM = lambda c, w, wr=None: 1.0
 
     snap = dict(rebalance_date=sig["rebalance_date"], strategy_version=sig["strategy_version"],
                 data_through=res["V6 原版"]["last"], holdings=rows,
-                model={n: dict(live=v["live"], fixed=v["fixed"],
+                model={n: dict(live=v["live"], fixed=v["fixed"], sr=v["sr"],
                                holdings={c: round(w, 5) for c, w in v["holdings"].items()}) for n, v in res.items()})
     old = [json.loads(l) for l in LOG.read_text(encoding="utf-8").splitlines()] if LOG.exists() else []
     old = [o for o in old if o["rebalance_date"] != snap["rebalance_date"]] + [snap]
@@ -248,11 +321,14 @@ def main():
              f"- V7：衰減＋K＋ADX 弱趨勢出場（前日 ADX{ADX_N}<{ADX_TH} 且收盤<MA{ADX_MA}，2026-11-28 加入）",
              f"- V7＋股利 D：近 {DG_N} 交易日公告股利合計較前期增 ×{DG_UP}、減 ×{DG_DN}（進場鎖定），"
              f"與 K 相乘後截在 {KD_CLIP[0]}～{KD_CLIP[1]}，再乘衰減（2026-11-30 加入，參數 2026-11-29 固定，真正樣本外自 2026-11-29 起）",
+             f"- SRc＋衰減（2027-02 複審主案）：候選內月營收連續成長月數 STREAK 與 RMA3_6 各自前 30% ×{SR_HI}、後 30% ×{SR_LO}，"
+             f"相乘截在 {KD_CLIP[0]}～{KD_CLIP[1]}（進場鎖定），再乘衰減，不含股利 D；STREAK＋衰減為備案（2026-12-13 加入，"
+             f"參數 {SR_FIXED} 固定）。{LIVE_START}～{SR_FIXED} 已用於研究選參，只當參考，真正樣本外自 {SR_FIXED} 起",
              "每週六排程自動更新（research_notes/shadow_revenue.py）。", "",
              f"## 同引擎比較（週五調倉，資料至 {res['V6 原版']['last']}）", "",
-             f"| 版本 | 實盤起點 {LIVE_START} 起 | 參數固定 {FIXED} 起 | 2015 起年化 | MDD |", "|---|---|---|---|---|"]
+             f"| 版本 | 實盤起點 {LIVE_START} 起 | 參數固定 {FIXED} 起 | 主案固定 {SR_FIXED} 起 | 2015 起年化 | MDD |", "|---|---|---|---|---|---|"]
     for n, v in res.items():
-        lines.append(f"| {n} | {pct(v['live'])} | {pct(v['fixed'])} | {v['cagr'] * 100:.2f}% | {v['mdd'] * 100:.2f}% |")
+        lines.append(f"| {n} | {pct(v['live'])} | {pct(v['fixed'])} | {pct(v['sr'])} | {v['cagr'] * 100:.2f}% | {v['mdd'] * 100:.2f}% |")
     lines += ["", f"## 本週已發布計畫（調倉日 {sig['rebalance_date']}）逐檔套用係數的近似權重", "",
               "| 代號 | 名次 | 正式權重 | 近 3 月營收年增 | 訊號天數 | K | 衰減 | 股利 D | 只加營收 | 衰減＋營收 | 衰減＋K×D | ADX 出場 |",
               "|---|---|---|---|---|---|---|---|---|---|---|---|"]
