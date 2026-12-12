@@ -22,6 +22,13 @@ class DisposalTests(unittest.TestCase):
         self.assertEqual(got['2330']['end'], '2026-12-17')
         self.assertEqual(active_prepay(parse_rows(twse['data'], 2, 6, 8), '2026-12-17'), {})
 
+    def test_unparsed_full_prepay_period_raises(self):
+        rows = [[1, '115/12/03', '2330', 'x', 2, 'c', '115/12/04-115/12/17', '第二次處置', SECOND, '']]
+        with self.assertRaises(ValueError):
+            parse_rows(rows, 2, 6, 8)
+        # 第一次處置不影響零股，期間格式不同也不必中止。
+        self.assertEqual(parse_rows([[1, '115/12/03', '2317', 'y', 1, 'c', '115/12/04-115/12/10', '第一次處置', FIRST, '']], 2, 6, 8), [])
+
     def test_bad_response_raises(self):
         with self.assertRaises(ValueError):
             fetch_prepay('2026-12-03', getter=lambda url, params: {'stat': 'fail'})

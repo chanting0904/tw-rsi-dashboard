@@ -27,7 +27,8 @@ def parse_rows(rows, code_at, period_at, content_at):
             continue
         parts = re.split(r'[~～]', str(row[period_at]))
         if len(parts) != 2:
-            continue
+            # 全額預收卻讀不出期間時不可默默略過，否則網頁會顯示「已核對」卻沒標示；改由呼叫端標示「未核對」。
+            raise ValueError('處置期間格式無法解析：' + code + ' ' + str(row[period_at]))
         result.append({'code': code, 'start': roc_date(parts[0]), 'end': roc_date(parts[1])})
     return result
 
