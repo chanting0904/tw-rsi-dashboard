@@ -72,6 +72,25 @@ class EveningReleaseTests(unittest.TestCase):
         self.assertEqual(self.mode(thursday, evening=True, now=dt.datetime(2026, 12, 10, 21, 5)), 'full')
         self.assertEqual(self.mode(friday, evening=True, now=dt.datetime(2026, 12, 11, 12, 39)), 'full')
 
+    def test_monday_only_week_is_released_on_previous_friday_evening(self):
+        # 2027-02-01 該週只有週一開盤：週四晚上照常發布週五計畫，週五晚上提前發布週一計畫。
+        holidays = {'2027-02-02', '2027-02-03', '2027-02-04', '2027-02-05'}
+        thursday, friday, monday = dt.date(2027, 1, 28), dt.date(2027, 1, 29), dt.date(2027, 2, 1)
+        self.assertEqual(publish_gate.plan_execution_day(thursday, holidays, now=dt.datetime(2027, 1, 28, 21)), friday)
+        self.assertEqual(publish_gate.plan_execution_day(friday, holidays, now=dt.datetime(2027, 1, 29, 10)), friday)
+        self.assertEqual(publish_gate.plan_execution_day(friday, holidays, now=dt.datetime(2027, 1, 29, 21)), monday)
+        self.assertEqual(publish_gate.plan_execution_day(dt.date(2027, 1, 30), holidays, now=dt.datetime(2027, 1, 30, 9)), monday)
+        self.assertEqual(self.mode(thursday, holidays=holidays, evening=True), 'full')
+        self.assertEqual(self.mode(friday, holidays=holidays, evening=True), 'full')
+        # 延到週六清晨才開始的週五晚間排程仍要補發週一計畫。
+        self.assertEqual(self.mode(dt.date(2027, 1, 30), holidays=holidays, evening=True,
+                                   now=dt.datetime(2027, 1, 30, 4, 30)), 'full')
+
+    def test_normal_friday_evening_does_not_jump_to_next_week(self):
+        friday = dt.date(2026, 12, 11)
+        self.assertEqual(publish_gate.plan_execution_day(friday, set(), now=dt.datetime(2026, 12, 11, 21)), friday)
+        self.assertEqual(self.mode(friday, evening=True), 'skip')
+
     def test_fully_closed_week_does_not_publish(self):
         holidays = {f'2026-10-{day}' for day in range(26, 31)}
         self.assertEqual(self.mode(dt.date(2026, 10, 29), holidays=holidays, evening=True), 'skip')

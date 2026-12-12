@@ -5,7 +5,7 @@ import json
 import os
 from pathlib import Path
 from zoneinfo import ZoneInfo
-from publish_gate import load_holidays, last_trading_day_of_week, prev_trading_day_str, fingerprint
+from publish_gate import load_holidays, plan_execution_day, prev_trading_day_str, fingerprint
 
 ROOT = Path(__file__).resolve().parent
 STATUS_FILE = ROOT / 'output' / 'weekly_status.json'
@@ -16,7 +16,7 @@ def write_status(state, *, stage='signal', attempt=1, max_attempts=3,
     now = dt.datetime.now(ZoneInfo('Asia/Taipei'))
     today = today or now.date()
     holidays = load_holidays() if holidays is None else holidays
-    expected = last_trading_day_of_week(today, holidays)
+    expected = plan_execution_day(today, holidays, now=now)
     release_day = (dt.date.fromisoformat(prev_trading_day_str(expected, holidays))
                    if expected else None)
     # Both runs describe the execution date, never the evening publication date.

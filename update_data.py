@@ -8,7 +8,7 @@
 """
 import os, sys, json, datetime
 from zoneinfo import ZoneInfo
-from publish_gate import load_holidays, last_trading_day_of_week, fingerprint, confirmed_closures
+from publish_gate import load_holidays, plan_execution_day, fingerprint, confirmed_closures
 from v5_engine.config import StrategyConfig
 from version import RELEASE_VERSION, STRATEGY_VERSION
 from v5_engine.jsonio import validation_matches
@@ -104,7 +104,8 @@ for asset in SIG.get('restricted_assets', []):
         'px':asset.get('last_quote'),'px_date':asset.get('last_quote_date'),
         'recommendation_note':'歷史受限持股；保守估值 '+str(round(asset['book_value'],2))+' 元，不列入下單或可用現金。'})
 
-week_last = last_trading_day_of_week(datetime.datetime.now(ZoneInfo("Asia/Taipei")).date(), load_holidays())
+_now_tw = datetime.datetime.now(ZoneInfo("Asia/Taipei"))
+week_last = plan_execution_day(_now_tw.date(), load_holidays(), now=_now_tw)
 def read_optional(path):
     try:
         with open(path, encoding='utf-8') as source:

@@ -35,3 +35,17 @@ test('close simulation cannot pass early, without validation or mismatched finge
  const status={rebalance_date:'2026-10-16',state:'ready',canonical_hash:'abc'};
  for(const [record,date,state] of [[close,'2026-10-15',status],[{...close,sig_validated:false},'2026-10-18',status],[close,'2026-10-18',{...status,canonical_hash:'other'}]])assert.notEqual(weeklyReadiness(record,date,state).state,'ready');
 });
+
+test('Monday-only week plan published on previous Friday evening is ready', () => {
+  const cny = {calendar_years: ['2027'], holidays: ['2027-02-02','2027-02-03','2027-02-04','2027-02-05'],
+    rebal_date: '2027-02-01', sig_date: '2027-01-29', price_basis_date: '2027-01-29', signal_mode: 'PRE_CLOSE_PLAN', sig_validated: true};
+  for (const day of ['2027-01-29', '2027-01-30', '2027-01-31', '2027-02-01']) {
+    const result = weeklyReadiness(cny, day);
+    assert.equal(result.state, 'ready');
+    assert.equal(result.expected, '2027-02-01');
+  }
+  // 週五白天仍是週五計畫；週五晚間計畫尚未發布時繼續顯示週五。
+  const friday = {...cny, rebal_date: '2027-01-29', sig_date: '2027-01-28', price_basis_date: '2027-01-28'};
+  assert.equal(weeklyReadiness(friday, '2027-01-29').state, 'ready');
+  assert.equal(weeklyReadiness(friday, '2027-01-30').expected, '2027-02-01');
+});

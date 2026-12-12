@@ -84,6 +84,33 @@ def last_trading_day_of_week(today, hols):
     return None
 
 
+def plan_execution_day(today, hols, now=None):
+    """這一輪流程要準備哪一天的調倉計畫。
+
+    平常就是本週最後交易日。若本週調倉日已收盤（14:00 後或已過），而下週唯一可調倉的日子
+    緊接在本週調倉日之後（例如 2027-02-01 該週只有週一開盤），計畫要在本週調倉日晚上提前發布，
+    所以改回傳下週那天。
+    """
+    execution = last_trading_day_of_week(today, hols)
+    if execution is None:
+        return None
+    if now is None:
+        current = datetime.datetime.now(TW)
+        hour = current.hour if current.date() == today else 24
+    else:
+        hour = now.hour if now.date() == today else 24
+    if today < execution or (today == execution and hour < 14):
+        return execution
+    monday = today - datetime.timedelta(days=today.weekday())
+    for weeks in range(1, 4):
+        following = last_trading_day_of_week(monday + datetime.timedelta(weeks=weeks), hols)
+        if following:
+            if prev_trading_day_str(following, hols) == execution.isoformat():
+                return following
+            break
+    return execution
+
+
 def prev_trading_day_str(d, hols):
     """回傳 d（"YYYY-MM-DD"）的前一交易日（trading 判定，休市/假日往前掃）。
 
@@ -159,7 +186,7 @@ def evaluate(force=False, today=None, output_dir=None, notify=True):
     sig_file = os.path.join(output_dir, "latest_signals.json")
     val_file = os.path.join(output_dir, "validation_log.json")
     hols = load_holidays()
-    last_day = last_trading_day_of_week(today, hols)
+    last_day = plan_execution_day(today, hols)
     expect = last_day.isoformat() if last_day else None
     reasons = []
     if expect is None:

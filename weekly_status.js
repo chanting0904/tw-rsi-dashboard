@@ -19,17 +19,40 @@ function weeklyReadiness(data, today = taipeiDate(), status = data.weekly_status
   const iso = value => value.toISOString().slice(0, 10);
   const monday = new Date(day);
   monday.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
-  let expected = null;
-  for (let offset = 4; offset >= 0; offset--) {
-    const candidate = new Date(monday);
-    candidate.setUTCDate(monday.getUTCDate() + offset);
-    if (!holidays.has(iso(candidate))) { expected = iso(candidate); break; }
-  }
+  const lastOfWeek = start => {
+    for (let offset = 4; offset >= 0; offset--) {
+      const candidate = new Date(start);
+      candidate.setUTCDate(start.getUTCDate() + offset);
+      if (!holidays.has(iso(candidate))) return iso(candidate);
+    }
+    return null;
+  };
+  const priorSession = date => {
+    const prior = new Date(date + 'T00:00:00Z');
+    do { prior.setUTCDate(prior.getUTCDate() - 1); }
+    while ([0, 6].includes(prior.getUTCDay()) || holidays.has(iso(prior)) || closures.has(iso(prior)));
+    return iso(prior);
+  };
+  const priorTrading = date => {
+    const prior = new Date(date + 'T00:00:00Z');
+    do { prior.setUTCDate(prior.getUTCDate() - 1); }
+    while ([0, 6].includes(prior.getUTCDay()) || holidays.has(iso(prior)));
+    return iso(prior);
+  };
+  let expected = lastOfWeek(monday);
   if (!expected) return {state: 'waiting', title: '本週休市，沒有調倉計畫', detail: '下方保留最近一期資料。'};
-  let prior = new Date(expected + 'T00:00:00Z');
-  do { prior.setUTCDate(prior.getUTCDate() - 1); }
-  while ([0, 6].includes(prior.getUTCDay()) || holidays.has(iso(prior)) || closures.has(iso(prior)));
-  const basis = iso(prior);
+  // 下週只有一個交易日且緊接本週調倉日（例如 2027-02-01）：本週調倉日晚上就發布下週計畫（與 publish_gate.plan_execution_day 一致）。
+  if (today >= expected) {
+    let following = null;
+    for (let weeks = 1; weeks <= 3 && !following; weeks++) {
+      const start = new Date(monday);
+      start.setUTCDate(monday.getUTCDate() + 7 * weeks);
+      following = lastOfWeek(start);
+    }
+    if (following && priorTrading(following) === expected
+        && (today > expected || data.rebal_date === following || status.rebalance_date === following)) expected = following;
+  }
+  const basis = priorSession(expected);
   const current = status.rebalance_date === expected;
   const suffix = `調倉日 ${expected}｜資料基準 ${basis}。`;
   if (current && status.state === 'failed') {

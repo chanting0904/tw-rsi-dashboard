@@ -7,7 +7,7 @@ import shutil
 import tempfile
 from pathlib import Path
 from zoneinfo import ZoneInfo
-from publish_gate import load_holidays, last_trading_day_of_week
+from publish_gate import load_holidays, plan_execution_day
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 FORCE = os.environ.get("FORCE_FULL") == "1"
@@ -21,9 +21,10 @@ def trading(d):
 
 
 def main():
-    today = datetime.datetime.now(ZoneInfo("Asia/Taipei")).date()
+    now = datetime.datetime.now(ZoneInfo("Asia/Taipei"))
+    today = now.date()
     from publish_gate import prev_trading_day_str
-    execution_day = last_trading_day_of_week(today, HOLS)
+    execution_day = plan_execution_day(today, HOLS, now=now)
     if execution_day is None:
         print("[skip] 本週完全休市，不建立調倉計畫")
         return

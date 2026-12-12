@@ -6,7 +6,7 @@ TWSE+TPEx 官方源 -> 已保存本地資料庫 -> yfinance（最後）。
 import os, re, json, ssl, urllib.request, math
 from datetime import datetime
 from zoneinfo import ZoneInfo
-from publish_gate import load_holidays, last_trading_day_of_week, prev_trading_day_str, is_trading
+from publish_gate import load_holidays, plan_execution_day, prev_trading_day_str, is_trading
 from v5_engine.jsonio import write_json
 from market_dates import quote_date
 
@@ -148,7 +148,7 @@ def main():
     now_tw = datetime.now(ZoneInfo('Asia/Taipei'))
     today_tw = now_tw.date()
     holidays = load_holidays()
-    last_day = last_trading_day_of_week(today_tw, holidays)
+    last_day = plan_execution_day(today_tw, holidays, now=now_tw)
     expected_rebal_date = last_day.isoformat() if last_day else None
     earliest = prev_trading_day_str(today_tw, holidays)
     latest = today_tw.isoformat() if is_trading(today_tw,holidays) and now_tw.hour*60+now_tw.minute>=810 else earliest
