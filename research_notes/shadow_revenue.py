@@ -256,8 +256,8 @@ def main():
     fR = lambda c, w: float(rma.at[w, c]) if c in rma.columns and w in rma.index else np.nan
     am_decay = lambda c, w, dm=1.0: dm * dL(c, w)
     variants = {"V6 原版": (ctx, None), "V6 + 營收 K": (ctx, kdf), "V6 + 衰減 + 營收 K": (ctx, kdf * ddf),
-                "V7（衰減＋K＋ADX）": (ctx7, kdf * ddf7), "V7＋股利 D": (ctx7, v7d),
-                "SRc＋衰減（複審主案）": (ctx, ("SR", fS, fR)), "STREAK＋衰減（備案）": (ctx, ("SR", fS, None))}
+                "舊V7原型（衰減＋K＋ADX）": (ctx7, kdf * ddf7), "舊V7原型＋股利 D": (ctx7, v7d),
+                "V7 67（SRc＋衰減 S45，複審主案）": (ctx, ("SR", fS, fR)), "STREAK＋衰減（備案）": (ctx, ("SR", fS, None))}
 
     # 1. 本週已發布計畫，逐檔套用係數的近似權重
     sig = json.load(open("output/latest_signals.json", encoding="utf-8"))
@@ -318,10 +318,10 @@ def main():
              "研究用，不影響正式計畫。參數 2026-11-23 固定，2027-02 複審：",
              f"- 營收 K：近 3 月營收年增 >30% 資金係數 ×{HI_X}、<0 ×{LO_X}",
              f"- 衰減：targetA 連續成立 ≥{AGE_S} 交易日係數 ×{AGE_M}",
-             f"- V7：衰減＋K＋ADX 弱趨勢出場（前日 ADX{ADX_N}<{ADX_TH} 且收盤<MA{ADX_MA}，2026-11-28 加入）",
-             f"- V7＋股利 D：近 {DG_N} 交易日公告股利合計較前期增 ×{DG_UP}、減 ×{DG_DN}（進場鎖定），"
+             f"- 舊V7原型：衰減＋K＋ADX 弱趨勢出場（前日 ADX{ADX_N}<{ADX_TH} 且收盤<MA{ADX_MA}，2026-11-28 加入）",
+             f"- 舊V7原型＋股利 D：近 {DG_N} 交易日公告股利合計較前期增 ×{DG_UP}、減 ×{DG_DN}（進場鎖定），"
              f"與 K 相乘後截在 {KD_CLIP[0]}～{KD_CLIP[1]}，再乘衰減（2026-11-30 加入，參數 2026-11-29 固定，真正樣本外自 2026-11-29 起）",
-             f"- SRc＋衰減（2027-02 複審主案）：候選內月營收連續成長月數 STREAK 與 RMA3_6 各自前 30% ×{SR_HI}、後 30% ×{SR_LO}，"
+             f"- V7 67＝SRc＋衰減 S45（2027-02 複審主案；名稱後的數字＝2015～2026-10-02 週五 run_reference 年化 67.19%）：候選內月營收連續成長月數 STREAK 與 RMA3_6 各自前 30% ×{SR_HI}、後 30% ×{SR_LO}，"
              f"相乘截在 {KD_CLIP[0]}～{KD_CLIP[1]}（進場鎖定），再乘衰減，不含股利 D；STREAK＋衰減為備案（2026-12-13 加入，"
              f"參數 {SR_FIXED} 固定）。{LIVE_START}～{SR_FIXED} 已用於研究選參，只當參考，真正樣本外自 {SR_FIXED} 起",
              "每週六排程自動更新（research_notes/shadow_revenue.py）。", "",

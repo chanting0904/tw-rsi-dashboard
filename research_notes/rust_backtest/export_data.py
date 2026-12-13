@@ -141,6 +141,29 @@ def main(out):
         for d, row in nav.iterrows():
             fh.write(f"{ymd(d)},{float(row['nav'])!r},{float(row['cash'])!r},{float(row['stocks'])!r},{float(row['receivables'])!r}\n")
     (out / 'python_time.txt').write_text(f'load_market {t_load:.3f}\nrun_reference {t_run:.3f}\nfinal {float(r["final"])!r}\ncagr {float(r["cagr"])!r}\nmdd {float(r["mdd"])!r}\n')
+
+    # V7（SRc＋衰減 S45）用的訊號：STREAK、RMA3_6、targetA 連續天數（與 shadow_revenue.py 相同定義）
+    sys.path.insert(0, str(ROOT / 'research_notes'))
+    import shadow_revenue as SH
+    streak, rma = SH.revenue_factors_daily(idx, pd.Index(cols))
+    age = SH.signal_age(ctx.targetA).reindex(index=idx, columns=cols).fillna(0)
+    f64('v7_streak.f64', streak.reindex(index=idx, columns=cols))
+    f64('v7_rma.f64', rma.reindex(index=idx, columns=cols))
+    f64('v7_age.f64', age)
+    E, SIM = SH.patch_engine()
+    dL = SH.lookup((age >= SH.AGE_S).astype(float) * (SH.AGE_M - 1) + 1)
+    fS = lambda c, w: float(streak.at[w, c]) if c in streak.columns and w in streak.index else np.nan
+    fR = lambda c, w: float(rma.at[w, c]) if c in rma.columns and w in rma.index else np.nan
+    E._AM, E._LM = (lambda c, w, dm=1.0: dm * dL(c, w)), SH.sr_locker(fS, fR)
+    t2 = time.perf_counter()
+    r7 = SIM.run_reference(ctx, 5, 'close', record=False)
+    E._AM = lambda c, w, dm=1.0: 1.0
+    E._LM = lambda c, w, wr=None: 1.0
+    with open(out / 'python_v7_nav.csv', 'w') as fh:
+        fh.write('date,nav,cash,stocks,receivables\n')
+        for d, row in r7['nav'].iterrows():
+            fh.write(f"{ymd(d)},{float(row['nav'])!r},{float(row['cash'])!r},{float(row['stocks'])!r},{float(row['receivables'])!r}\n")
+    print(f'V7 Python：{time.perf_counter() - t2:.1f}s，年化 {r7["cagr"]:.4%}，MDD {r7["mdd"]:.4%}')
     print(f'匯出完成：{len(idx)} 天 x {len(cols)} 檔；load_market {t_load:.1f}s，run_reference {t_run:.2f}s，期末 {nav["nav"].iloc[-1]:,.2f}')
 
 
