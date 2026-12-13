@@ -19,11 +19,16 @@ struct Params {
     max_hold: usize, retention: usize, tier1: usize, tier2: usize,
     c1: f64, c2: f64, c3: f64,
     buffer: f64, exp_min: f64, exp_max: f64, exp_aim: f64,
+    /// 額外交易成本率（雙邊都加，模擬滑價）；0 = 與正式相同
+    slip: f64,
+    /// 安慰劑：非 0 時用每檔固定的隨機分數取代 V6 排名分數
+    shuffle_seed: u64,
 }
 impl Params {
     fn v6() -> Self {
         Params { name: "V6".into(), max_hold: 15, retention: 20, tier1: 5, tier2: 10,
-                 c1: 2.5, c2: 1.0, c3: 0.5, buffer: 0.05, exp_min: 0.90, exp_max: 0.95, exp_aim: 0.925 }
+                 c1: 2.5, c2: 1.0, c3: 0.5, buffer: 0.05, exp_min: 0.90, exp_max: 0.95, exp_aim: 0.925,
+                 slip: 0.0, shuffle_seed: 0 }
     }
 }
 const UNKNOWN_PAYMENT_DAYS: i64 = 45;
@@ -350,20 +355,21 @@ impl Ledger {
 }
 
 // ---------- 手續費 ----------
-fn order_fee(amount: f64, sell: bool) -> f64 {
+fn order_fee(amount: f64, sell: bool, slip: f64) -> f64 {
     if amount == 0.0 { return 0.0; }
+    let extra = if slip > 0.0 { (amount * slip + 1e-9).floor() } else { 0.0 };
     let commission = py_max(MIN_COMMISSION, (amount * BUY_FEE + 1e-9).floor());
     let sale_rate = py_max(0.0, SELL_FEE - BUY_FEE);
     let tax = if sell { (amount * sale_rate + 1e-9).floor() } else { 0.0 };
-    commission + tax
+    commission + tax + extra
 }
 
 /// 同一天同一檔同方向合併成一筆委託（最低手續費只收一次）。
-struct OrderFees { amounts: HashMap<(usize, bool), f64> }
+struct OrderFees { amounts: HashMap<(usize, bool), f64>, slip: f64 }
 impl OrderFees {
     fn quote(&self, c: usize, sell: bool, amount: f64) -> f64 {
         let prior = *self.amounts.get(&(c, sell)).unwrap_or(&0.0);
-        order_fee(prior + amount, sell) - order_fee(prior, sell)
+        order_fee(prior + amount, sell, self.slip) - order_fee(prior, sell, self.slip)
     }
     fn charge(&mut self, c: usize, sell: bool, amount: f64) -> f64 {
         let f = self.quote(c, sell, amount);
@@ -451,7 +457,10 @@ fn select_universe(data: &Data, d: usize, book: &Book, pr: &Params) -> (Vec<usiz
     let mut codes_a: Vec<usize> = (0..nc)
         .filter(|&c| data.target[d * nc + c] != 0 && data.cap_ok[d * nc + c] != 0 && data.tradable[d * nc + c])
         .collect();
-    let score = |c: usize| { let s = data.rank[d * nc + c]; if s.is_nan() { -1.0 } else { s } };
+    let score = |c: usize| {
+        if pr.shuffle_seed != 0 { return random_key(pr.shuffle_seed, c); }
+        let s = data.rank[d * nc + c]; if s.is_nan() { -1.0 } else { s }
+    };
     codes_a.sort_by(|&a, &b| score(b).partial_cmp(&score(a)).unwrap()); // 穩定排序、由大到小
     let ranks: HashMap<usize, usize> = codes_a.iter().enumerate().map(|(i, &c)| (c, i + 1)).collect();
     let held = |c: usize| book.get(c).map(|p| p.shares - p.locked > 0).unwrap_or(false);
@@ -468,7 +477,7 @@ struct Plan { code: usize, target: f64, price: f64, diff: f64 }
 
 fn execute_week(pr: &Params, data: &Data, d: usize, book: &mut Book, mut cash: f64, receivable: f64) -> Result<f64, String> {
     let w = Week { data, d };
-    let mut fees = OrderFees { amounts: HashMap::new() };
+    let mut fees = OrderFees { amounts: HashMap::new(), slip: pr.slip };
     let (want, want_rank) = select_universe(data, d, book, pr);
     let rank_of = |c: usize| *want_rank.get(&c).unwrap_or(&8);
 
@@ -713,19 +722,24 @@ fn stats(nav: &[(u32, f64)], start_capital: f64) -> (f64, f64, f64) {
 
 // ---------- 參數掃描 ----------
 const GRID_HEADER: &str = "name,max_hold,retention,tier1,tier2,c1,c2,c3,buffer,exp_min,exp_max,exp_aim";
+const GRID_HEADER_EXT: &str = "name,max_hold,retention,tier1,tier2,c1,c2,c3,buffer,exp_min,exp_max,exp_aim,slip,shuffle_seed";
 
 fn read_grid(path: &Path) -> Vec<Params> {
     let text = read_text(path);
     let mut lines = text.lines().filter(|l| !l.trim().is_empty() && !l.starts_with('#'));
     let head = lines.next().expect("參數表是空的").trim();
-    assert_eq!(head, GRID_HEADER, "參數表欄位必須是：{GRID_HEADER}");
+    let ext = head == GRID_HEADER_EXT;
+    assert!(ext || head == GRID_HEADER, "參數表欄位必須是：{GRID_HEADER}（可再加 ,slip,shuffle_seed）");
+    let width = if ext { 14 } else { 12 };
     lines.map(|l| {
         let f: Vec<&str> = l.split(',').map(|x| x.trim()).collect();
-        assert_eq!(f.len(), 12, "參數表這一行欄位數不對：{l}");
+        assert_eq!(f.len(), width, "參數表這一行欄位數不對：{l}");
         let u = |i: usize| f[i].parse::<usize>().unwrap_or_else(|_| panic!("無法辨識整數：{l}"));
         let x = |i: usize| f[i].parse::<f64>().unwrap_or_else(|_| panic!("無法辨識數字：{l}"));
         let p = Params { name: f[0].to_string(), max_hold: u(1), retention: u(2), tier1: u(3), tier2: u(4),
-                         c1: x(5), c2: x(6), c3: x(7), buffer: x(8), exp_min: x(9), exp_max: x(10), exp_aim: x(11) };
+                         c1: x(5), c2: x(6), c3: x(7), buffer: x(8), exp_min: x(9), exp_max: x(10), exp_aim: x(11),
+                         slip: if ext { x(12) } else { 0.0 },
+                         shuffle_seed: if ext { f[13].parse::<u64>().unwrap_or_else(|_| panic!("無法辨識種子：{l}")) } else { 0 } };
         assert!(p.max_hold >= 1 && p.retention >= p.max_hold && p.tier1 <= p.tier2, "參數不合理：{l}");
         assert!(p.exp_min <= p.exp_aim && p.exp_aim <= p.exp_max && p.exp_max < 1.0, "倉位帶不合理：{l}");
         p
@@ -733,6 +747,15 @@ fn read_grid(path: &Path) -> Vec<Params> {
 }
 
 fn year_of(d: u32) -> u32 { d / 10000 }
+
+/// splitmix64：每檔股票一個固定的隨機分數（0～1），整段期間不變。
+fn random_key(seed: u64, c: usize) -> f64 {
+    let mut z = seed.wrapping_mul(0x9E3779B97F4A7C15) ^ (c as u64).wrapping_add(0x632BE59BD9B4E019);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58476D1CE4E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D049BB133111EB);
+    z ^= z >> 31;
+    (z >> 11) as f64 / (1u64 << 53) as f64
+}
 
 /// 回傳一列結果：期末、CAGR、MDD、兩段年化（2015～2020／2021～）、分年報酬。
 fn summarize(rows: &[NavRow], start_capital: f64, years: &[u32]) -> Vec<f64> {
@@ -760,33 +783,39 @@ fn summarize(rows: &[NavRow], start_capital: f64, years: &[u32]) -> Vec<f64> {
 fn sweep(data: &Data, grid: &[Params], threads: usize, out_path: &Path) {
     let years: Vec<u32> = { let mut y: Vec<u32> = data.dates.iter().filter(|&&d| d >= data.start_date).map(|&d| year_of(d)).collect(); y.dedup(); y };
     let next = std::sync::atomic::AtomicUsize::new(0);
-    let results: std::sync::Mutex<Vec<Option<Result<Vec<f64>, String>>>> = std::sync::Mutex::new(vec![None; grid.len()]);
+    let results: std::sync::Mutex<Vec<Option<Result<(Vec<f64>, Vec<f64>), String>>>> = std::sync::Mutex::new(vec![None; grid.len()]);
     let t0 = Instant::now();
     std::thread::scope(|s| {
         for _ in 0..threads.max(1) {
             s.spawn(|| loop {
                 let i = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 if i >= grid.len() { break; }
-                let r = run(data, &grid[i]).map(|rows| summarize(&rows, data.start_capital, &years));
+                let r = run(data, &grid[i]).map(|rows| (summarize(&rows, data.start_capital, &years), rows.iter().map(|x| x.nav).collect()));
                 results.lock().unwrap()[i] = Some(r);
             });
         }
     });
     let secs = t0.elapsed().as_secs_f64();
     let results = results.into_inner().unwrap();
-    let mut csv = format!("{GRID_HEADER},final,cagr,mdd,cagr_2015_2020,cagr_2021_on");
+    let mut csv = format!("{GRID_HEADER_EXT},final,cagr,mdd,cagr_2015_2020,cagr_2021_on");
     for y in &years { csv += &format!(",y{y}"); }
     csv += ",error\n";
     let mut failed = 0;
+    let ndays = data.dates.iter().filter(|&&d| d >= data.start_date).count();
+    let mut navbin: Vec<u8> = Vec::with_capacity(grid.len() * ndays * 8);
     for (p, r) in grid.iter().zip(results) {
-        csv += &format!("{},{},{},{},{},{},{},{},{},{},{},{}", p.name, p.max_hold, p.retention, p.tier1, p.tier2,
-                        p.c1, p.c2, p.c3, p.buffer, p.exp_min, p.exp_max, p.exp_aim);
+        csv += &format!("{},{},{},{},{},{},{},{},{},{},{},{},{},{}", p.name, p.max_hold, p.retention, p.tier1, p.tier2,
+                        p.c1, p.c2, p.c3, p.buffer, p.exp_min, p.exp_max, p.exp_aim, p.slip, p.shuffle_seed);
         match r.unwrap() {
-            Ok(v) => { for x in v { csv += &format!(",{x:?}"); } csv += ",\n"; }
-            Err(e) => { failed += 1; for _ in 0..(5 + years.len()) { csv += ","; } csv += &format!(",{}\n", e.replace(',', " ")); }
+            Ok((v, nav)) => { for x in v { csv += &format!(",{x:?}"); } csv += ",\n"; for x in nav { navbin.extend_from_slice(&x.to_le_bytes()); } }
+            Err(e) => { failed += 1; for _ in 0..ndays { navbin.extend_from_slice(&f64::NAN.to_le_bytes()); } for _ in 0..(5 + years.len()) { csv += ","; } csv += &format!(",{}\n", e.replace(',', " ")); }
         }
     }
     fs::write(out_path, csv).unwrap();
+    // 每組每日淨值：列 = 參數組（與 csv 同順序），欄 = 交易日；小端 f64
+    fs::write(out_path.with_extension("nav.f64"), &navbin).unwrap();
+    let dates: Vec<String> = data.dates.iter().filter(|&&d| d >= data.start_date).map(|d| d.to_string()).collect();
+    fs::write(out_path.with_extension("dates.txt"), dates.join("\n")).unwrap();
     println!("掃描 {} 組參數，{} 執行緒，{:.2}s，失敗 {} 組 → {}", grid.len(), threads, secs, failed, out_path.display());
 }
 

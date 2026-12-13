@@ -20,12 +20,13 @@ $CARGO_TARGET_DIR/release/rust_backtest.exe <資料夾> 20  # 20 = 重複計時�
 ```bash
 $CARGO_TARGET_DIR/release/rust_backtest.exe <資料夾> sweep <參數表.csv> [執行緒數=4] [輸出.csv]
 ```
-參數表第一行固定為：
+參數表第一行固定為下面這行（可再加 `,slip,shuffle_seed` 兩欄：slip＝雙邊額外成本率，shuffle_seed≠0 時用每檔固定隨機分數取代排名，做安慰劑）：
 ```
 name,max_hold,retention,tier1,tier2,c1,c2,c3,buffer,exp_min,exp_max,exp_aim
 V6,15,20,5,10,2.5,1.0,0.5,0.05,0.90,0.95,0.925
 ```
 - 欄位依序是：持股上限、保留名次、係數分級名次（前 tier1 名用 c1，前 tier2 名用 c2，其餘用 c3）、三個係數、現金保留、倉位帶下限／上限／目標。
+- 另輸出 `<輸出>.nav.f64`（每組每日淨值，小端 f64，列＝參數組）與 `<輸出>.dates.txt`，供 CSCV／DSR／前進式分析（見 validate_v6.py）。
 - 輸出每組的期末、CAGR、MDD、兩段年化（2015～2020／2021～）、分年報酬；模擬失敗的組別寫在 error 欄。
 - 實測 4 執行緒 51 組約 0.26 秒。V6 那一列和單次模式逐位元相同。
 - 只能掃上面這些參數；訊號類參數（RSI、MA、衰減等）要先在 export_data.py 重新匯出。
