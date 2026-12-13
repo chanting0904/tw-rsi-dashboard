@@ -37,6 +37,7 @@ V6,15,20,5,10,2.5,1.0,0.5,0.05,0.90,0.95,0.925
 - export_data.py 另外匯出 v7_streak／v7_rma／v7_age.f64 和 Python 對照 python_v7_nav.csv。`rust_backtest <資料夾> v7check` 會逐日比對，目前 2909/2909 天逐位元相同。
 - 參數表可用 22 欄格式（加 v7,sr_top,sr_bot,sr_hi,sr_lo,age_s,age_m,sr_shuffle_seed）；sr_shuffle_seed≠0 時把 STREAK／RMA 打亂代號，做安慰劑。
 - 五項驗證腳本：validate_v7.py。
+- 調倉星期：環境變數 `RB_WEEKDAY=1～5`（export_data.py 會匯出各星期的調倉日和 Python 對照），V6／V7 五個星期都已逐位元驗證。
 
 ## 已搬的規則
 - 選股：targetA、股本門檻、可交易狀態、V6 排名、前 20 名保留、最多 15 檔
@@ -55,7 +56,7 @@ V6,15,20,5,10,2.5,1.0,0.5,0.05,0.90,0.95,0.925
 ## 沒有搬的
 - `run()` 的 GuardedExecution（網頁和 TG 實際用的護欄成交），只搬了 `run_reference`
 - 實盤路徑：`live_day`、`signal_day`、`prepare_live_actions`、seed 續跑、`closure_moves`
-- 開盤成交（mode='open'）、其他星期調倉（weekday≠5）、每月加碼（monthly_contribution）
+- 開盤成交（mode='open'）、每月加碼（monthly_contribution）
 - B 池（現行策略的權重是 0）、ETF 稅率（股票池已排除 ETF）
 - 交易明細、每週計畫紀錄、出場原因、`summarize_simulation` 的其他績效指標
 - 訊號計算（RSI、MA60、hold_until 等）還在 Python

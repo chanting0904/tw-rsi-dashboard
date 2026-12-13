@@ -218,7 +218,7 @@ fn load(dir: &Path) -> Data {
     }
 
     let mut rebalance = vec![false; nd];
-    for l in read_text(&dir.join("rebalance.txt")).lines() {
+    for l in read_text(&dir.join(rebalance_file())).lines() {
         if let Some(&d) = day_idx.get(&ymd(l.trim())) { rebalance[d] = true; }
     }
 
@@ -813,6 +813,11 @@ fn read_grid(path: &Path) -> Vec<Params> {
 
 fn year_of(d: u32) -> u32 { d / 10000 }
 
+/// 調倉星期：環境變數 RB_WEEKDAY=1～5（預設 5，讀 rebalance.txt）。
+fn rb_weekday() -> u32 { std::env::var("RB_WEEKDAY").ok().and_then(|s| s.parse().ok()).unwrap_or(5) }
+fn rebalance_file() -> String { let w = rb_weekday(); if w == 5 { "rebalance.txt".into() } else { format!("rebalance_w{w}.txt") } }
+fn py_file(stem: &str) -> String { let w = rb_weekday(); if w == 5 { format!("{stem}.csv") } else { format!("{stem}_w{w}.csv") } }
+
 /// splitmix64：每檔股票一個固定的隨機分數（0～1），整段期間不變。
 fn random_key(seed: u64, c: usize) -> f64 {
     let mut z = seed.wrapping_mul(0x9E3779B97F4A7C15) ^ (c as u64).wrapping_add(0x632BE59BD9B4E019);
@@ -906,7 +911,7 @@ fn main() {
         assert!(!data.v7_age.is_empty(), "沒有 V7 訊號檔，請重新執行 export_data.py");
         let v7 = Params { name: "V7".into(), v7: true, ..Params::v6() };
         let rows = run(&data, &v7).unwrap_or_else(|e| panic!("模擬失敗：{e}"));
-        let py = read_text(&dir.join("python_v7_nav.csv"));
+        let py = read_text(&dir.join(py_file("python_v7_nav")));
         let pyv: Vec<(u32, f64)> = py.lines().skip(1).map(|l| { let f: Vec<&str> = l.split(',').collect(); (ymd(f[0]), f[1].parse().unwrap()) }).collect();
         assert_eq!(pyv.len(), rows.len(), "天數不同");
         let mut exact = 0; let mut first: Option<(u32, f64, f64)> = None; let mut mx = 0.0f64;
@@ -940,7 +945,7 @@ fn main() {
     println!("Rust 時間：載入+前處理 {:.3}s，模擬首次 {:.4}s，模擬平均（{} 次）{:.4}s", t_load, t_first, repeat, t_avg);
 
     // 與 Python 對照
-    if let Ok(py) = fs::read_to_string(dir.join("python_nav.csv")) {
+    if let Ok(py) = fs::read_to_string(dir.join(py_file("python_nav"))) {
         let pyrows: Vec<(u32, f64, f64, f64, f64)> = py.lines().skip(1).map(|l| {
             let f: Vec<&str> = l.split(',').collect();
             (ymd(f[0]), f[1].parse().unwrap(), f[2].parse().unwrap(), f[3].parse().unwrap(), f[4].parse().unwrap())

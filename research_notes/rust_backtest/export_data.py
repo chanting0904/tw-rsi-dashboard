@@ -157,13 +157,31 @@ def main(out):
     E._AM, E._LM = (lambda c, w, dm=1.0: dm * dL(c, w)), SH.sr_locker(fS, fR)
     t2 = time.perf_counter()
     r7 = SIM.run_reference(ctx, 5, 'close', record=False)
-    E._AM = lambda c, w, dm=1.0: 1.0
-    E._LM = lambda c, w, wr=None: 1.0
     with open(out / 'python_v7_nav.csv', 'w') as fh:
         fh.write('date,nav,cash,stocks,receivables\n')
         for d, row in r7['nav'].iterrows():
             fh.write(f"{ymd(d)},{float(row['nav'])!r},{float(row['cash'])!r},{float(row['stocks'])!r},{float(row['receivables'])!r}\n")
     print(f'V7 Python：{time.perf_counter() - t2:.1f}s，年化 {r7["cagr"]:.4%}，MDD {r7["mdd"]:.4%}')
+
+    # 其他調倉星期（1～5）：調倉日清單與 Python 對照（V6、V7）
+    def dump(path, res):
+        with open(path, 'w') as fh:
+            fh.write('date,nav,cash,stocks,receivables\n')
+            for d, row in res['nav'].iterrows():
+                fh.write(f"{ymd(d)},{float(row['nav'])!r},{float(row['cash'])!r},{float(row['stocks'])!r},{float(row['receivables'])!r}\n")
+    for wd in range(1, 6):
+        dd = ctx.pick_days(wd)
+        dd = dd[dd >= pd.Timestamp(cfg.start_date)]
+        (out / f'rebalance_w{wd}.txt').write_text('\n'.join(ymd(d) for d in dd) + '\n')
+        if wd == 5:
+            continue
+        E._AM, E._LM = (lambda c, w, dm=1.0: 1.0), (lambda c, w, wr=None: 1.0)
+        dump(out / f'python_nav_w{wd}.csv', SIM.run_reference(ctx, wd, 'close', record=False))
+        E._AM, E._LM = (lambda c, w, dm=1.0: dm * dL(c, w)), SH.sr_locker(fS, fR)
+        dump(out / f'python_v7_nav_w{wd}.csv', SIM.run_reference(ctx, wd, 'close', record=False))
+        print(f'星期 {wd} Python 對照完成')
+    E._AM = lambda c, w, dm=1.0: 1.0
+    E._LM = lambda c, w, wr=None: 1.0
     print(f'匯出完成：{len(idx)} 天 x {len(cols)} 檔；load_market {t_load:.1f}s，run_reference {t_run:.2f}s，期末 {nav["nav"].iloc[-1]:,.2f}')
 
 
