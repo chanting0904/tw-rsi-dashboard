@@ -10,6 +10,13 @@ import requests
 from v5_engine.official_tls import MOPSOV, MOPSOV_CIPHERS, _MopsovAdapter, official_session  # noqa: F401
 
 
+PLACEHOLDERS = ('', '--', '---', '----', 'X', 'x', 'nan', 'None')   # 官方表示「無成交／無資料」的符號
+
+
+def is_placeholder(value):
+    return value is None or str(value).replace(',', '').strip() in PLACEHOLDERS
+
+
 def number(value):
     try:
         result = float(str(value).replace(',', '').strip())
@@ -80,6 +87,8 @@ def quote_rows(document, market, day):
             continue
         values = [number(row[i]) for i in indices[1:]]
         if values[3] is None:
+            if not is_placeholder(row[indices[4]]):   # 不是「--」卻讀不出數字：格式改了，不能默默當成無成交
+                raise ValueError(f'官方行情收盤價格式無法辨識：{code} {row[indices[4]]!r}')
             continue
         if any(value is None or value <= 0 for value in values[:4]) or values[4] is None or values[4] < 0:
             raise ValueError('官方行情有不完整價格：' + code)

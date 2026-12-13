@@ -369,6 +369,7 @@ def update_financials(store, root, through, checked_at, getter, receipt):
         old = frames[market, prior_year, prior_quarter, 'income']
         equity = frames[market, year, quarter, 'balance']
         prior_equity = frames[market, prior_year, prior_quarter, 'balance']
+        parsed, unreadable = 0, 0
         for code, income in current.items():
             effective = financial_effective_date(companies.get(code, {}), year, quarter, load_holidays())
             if effective.isoformat() > through:
@@ -377,7 +378,9 @@ def update_financials(store, root, through, checked_at, getter, receipt):
             roe = quarter_roe(financial_value(income, 'profit'), financial_value(old.get(code, {}), 'profit'),
                 financial_value(equity.get(code, {}), 'equity'), financial_value(prior_equity.get(code, {}), 'equity'), quarter)
             if roe is None or cap is None:
+                unreadable += 1
                 continue
+            parsed += 1
             for name, value in [('fundamental_features:ROE稅後', roe), ('financial_statement:股本', cap)]:
                 old_value = latest_values.get((name, code), baseline_values[name].get(code))
                 if old_value is not None and pd.notna(old_value) and abs(float(old_value) - value) < 1e-10:
@@ -387,6 +390,9 @@ def update_financials(store, root, through, checked_at, getter, receipt):
                     continue
                 store.db.execute('INSERT OR REPLACE INTO values_by_date VALUES(?,?,?,?,?)',
                     (name, observed, code, value, MOPS))
+        # 個別公司缺資料（新上市、金融業格式不同）屬正常；大多數都讀不到，代表官方欄位改名，不能默默沿用舊 ROE
+        if unreadable > max(50, parsed):
+            raise ValueError(f'{market} {year}Q{quarter} 財報多數讀不到淨利／權益／股本（{unreadable} 家失敗、{parsed} 家成功），官方欄位可能改名')
     receipt['financial_period'] = f'{year}Q{quarter}'
 
 

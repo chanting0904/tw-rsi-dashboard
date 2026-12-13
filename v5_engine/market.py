@@ -53,8 +53,10 @@ def load_market(config, root, *, live_rebalance=None, data_root=None, token=None
         if _info is not None and "公司簡稱" in _info.columns:
             _key = "stock_id" if "stock_id" in _info.columns else _info.index.name
             excl_innov = set(_info[_info["公司簡稱"].astype(str).str.contains("-創", na=False, regex=False)][_key].astype(str))
-    except Exception:
-        pass
+    except Exception as error:
+        raise ValueError(f'公司基本資料讀取失敗，無法排除創新板：{error}') from error
+    if _info is None or "公司簡稱" not in _info.columns:
+        raise ValueError('公司基本資料缺少「公司簡稱」欄位，無法排除創新板')
     keep = [c for c in keep if c not in excl_innov]
     print(f"[V5] 排除創新板 {len(excl_innov)} 檔，選股池 {len(keep)} 檔")
 
@@ -129,8 +131,8 @@ def load_market(config, root, *, live_rebalance=None, data_root=None, token=None
         info = data.get('company_basic_info')
         if info is not None and '公司簡稱' in info.columns:
             name_map = info.set_index('stock_id')['公司簡稱'].to_dict() if 'stock_id' in info.columns else info['公司簡稱'].to_dict()
-    except Exception:
-        pass
+    except Exception as error:
+        raise ValueError(f'公司基本資料讀取失敗，無法對應股票名稱：{error}') from error
     from .corporate_actions import build_events
     announcements = data.get('dividend_announcement')
     tse_type = data.get('dividend_tse:權息')

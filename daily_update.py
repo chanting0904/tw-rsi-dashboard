@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 from publish_gate import load_holidays, plan_execution_day, prev_trading_day_str, is_trading
 from v5_engine.jsonio import write_json
 from market_dates import quote_date
+from v5_engine.official_sources import is_placeholder
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 IDX = os.path.join(HERE, "index.html")
@@ -31,12 +32,13 @@ def twse_prices():
         if "證券代號" in f and "收盤價" in f:
             ci, pi = f.index("證券代號"), f.index("收盤價")
             for row in t.get("data", []):
+                v = str(row[pi]).replace(",", "").strip()
+                if is_placeholder(v):
+                    continue
                 try:
-                    v = str(row[pi]).replace(",", "").strip()
-                    if v and v != "--":
-                        px[str(row[ci]).strip()] = float(v)
-                except Exception:
-                    pass
+                    px[str(row[ci]).strip()] = float(v)
+                except ValueError:   # 不是「--」卻讀不出數字：格式改了，停下來而不是默默漏掉這檔
+                    raise RuntimeError(f'TWSE 收盤價格式無法辨識：{row[ci]} {v!r}') from None
     if not px:
         raise RuntimeError("TWSE 無價格")
     return px, quote_date(j.get("date")).replace("-", "")
@@ -47,10 +49,13 @@ def tpex_prices():
     px, dates = {}, set()
     for row in rows:
         code = str(row.get('SecuritiesCompanyCode', '')).strip()
-        try:
-            value = float(str(row.get('Close', '')).replace(',', '').strip())
-        except (TypeError, ValueError):
+        raw = row.get('Close', '')
+        if is_placeholder(raw):
             continue
+        try:
+            value = float(str(raw).replace(',', '').strip())
+        except (TypeError, ValueError):
+            raise RuntimeError(f'TPEx 收盤價格式無法辨識：{code} {raw!r}') from None
         if code and math.isfinite(value) and value > 0:
             dates.add(quote_date(row.get('Date')))
             px[code] = value
