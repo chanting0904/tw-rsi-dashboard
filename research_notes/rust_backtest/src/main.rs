@@ -1,0 +1,755 @@
+//! 台股週調倉 run_reference（週五、收盤成交）Rust 原型。
+//! 只重寫每日公司行動、週調倉（execute_week）與每日淨值迴圈；訊號由 Python 匯出。
+//! 浮點加總刻意模仿 CPython 3.12 sum() 的 Neumaier 補償加總，以求逐位元一致。
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+// ---------- 設定（對應 v5_engine/config.py StrategyConfig 預設值）----------
+const BUY_FEE: f64 = 0.000399;
+const SELL_FEE: f64 = 0.003399;
+const MIN_COMMISSION: f64 = 1.0;
+const LIMIT: f64 = 0.099;
+const THRESH: f64 = 1.0;
+const BUFFER: f64 = 0.05;
+const EXPOSURE_MIN: f64 = 0.90;
+const EXPOSURE_MAX: f64 = 0.95;
+const EXPOSURE_AIM: f64 = 0.925;
+const MAX_HOLD_A: usize = 15;
+const A_RETENTION_RANK: usize = 20;
+const COEFS: (f64, f64, f64) = (2.5, 1.0, 0.5);
+const UNKNOWN_PAYMENT_DAYS: i64 = 45;
+const UNKNOWN_PAYMENT_FROM: u32 = 20261016;
+
+// ---------- Python 數值語意 ----------
+/// CPython 3.12 sum()：浮點用 Neumaier 補償加總。
+fn py_sum<I: IntoIterator<Item = f64>>(it: I) -> f64 {
+    let mut f = 0.0f64;
+    let mut c = 0.0f64;
+    for x in it {
+        let t = f + x;
+        if f.abs() >= x.abs() { c += (f - t) + x; } else { c += (x - t) + f; }
+        f = t;
+    }
+    if c != 0.0 && c.is_finite() { f += c; }
+    f
+}
+
+/// CPython float // float。
+fn py_floordiv(vx: f64, wx: f64) -> f64 {
+    let mut m = vx % wx;
+    let mut div = (vx - m) / wx;
+    if m != 0.0 {
+        if (wx < 0.0) != (m < 0.0) { m += wx; div -= 1.0; }
+    }
+    let _ = m;
+    if div != 0.0 {
+        let mut fd = div.floor();
+        if div - fd > 0.5 { fd += 1.0; }
+        fd
+    } else {
+        (0.0f64).copysign(vx / wx)
+    }
+}
+
+fn py_max(a: f64, b: f64) -> f64 { if b > a { b } else { a } }
+fn py_min(a: f64, b: f64) -> f64 { if b < a { b } else { a } }
+
+// ---------- 日期 ----------
+fn days_from_civil(ymd: u32) -> i64 {
+    let (y, m, d) = ((ymd / 10000) as i64, ((ymd / 100) % 100) as i64, (ymd % 100) as i64);
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let mp = (m + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146097 + doe - 719468
+}
+fn civil_from_days(z: i64) -> u32 {
+    let z = z + 719468;
+    let era = if z >= 0 { z } else { z - 146096 } / 146097;
+    let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    (y * 10000 + m * 100 + d) as u32
+}
+
+// ---------- 資料 ----------
+struct CorpEvent { code: usize, cash: f64, payment: Option<u32>, ratio: f64, kind: String, unresolved: bool }
+
+struct Data {
+    nd: usize,
+    nc: usize,
+    dates: Vec<u32>,
+    in_target_index: Vec<bool>,
+    codes: Vec<String>,
+    close: Vec<f64>,
+    marks: Vec<f64>,      // 估值價：收盤 ffill，下市區間歸零
+    limit_up: Vec<bool>,
+    limit_dn: Vec<bool>,
+    rank: Vec<f64>,
+    target: Vec<u8>,
+    cap_ok: Vec<u8>,
+    tradable: Vec<bool>,  // can_trade(code, day)
+    rebalance: Vec<bool>,
+    corp: HashMap<usize, Vec<CorpEvent>>,
+    delivery: HashMap<(usize, u32), (u32, u32)>, // (code, ex) -> (tradable_date, announced_on)
+    start_capital: f64,
+    start_date: u32,
+}
+
+fn read_f64(p: &Path) -> Vec<f64> {
+    let b = fs::read(p).expect("read f64");
+    b.chunks_exact(8).map(|c| f64::from_le_bytes(c.try_into().unwrap())).collect()
+}
+fn read_text(p: &Path) -> String { fs::read_to_string(p).expect("read text") }
+fn ymd(s: &str) -> u32 { s.parse().expect("date") }
+
+fn load(dir: &Path) -> Data {
+    let meta: HashMap<String, String> = read_text(&dir.join("meta.txt")).lines()
+        .filter_map(|l| l.split_once(' ').map(|(a, b)| (a.to_string(), b.to_string()))).collect();
+    let nd: usize = meta["days"].parse().unwrap();
+    let nc: usize = meta["codes"].parse().unwrap();
+    let mut dates = Vec::with_capacity(nd);
+    let mut in_target_index = Vec::with_capacity(nd);
+    for l in read_text(&dir.join("dates.txt")).lines() {
+        let mut it = l.split_whitespace();
+        dates.push(ymd(it.next().unwrap()));
+        in_target_index.push(it.next().unwrap() == "1");
+    }
+    let codes: Vec<String> = read_text(&dir.join("codes.txt")).lines().map(|s| s.to_string()).collect();
+    assert_eq!(dates.len(), nd);
+    assert_eq!(codes.len(), nc);
+    let code_idx: HashMap<&str, usize> = codes.iter().enumerate().map(|(i, c)| (c.as_str(), i)).collect();
+    let day_idx: HashMap<u32, usize> = dates.iter().enumerate().map(|(i, d)| (*d, i)).collect();
+    let close = read_f64(&dir.join("close.f64"));
+    let adjusted = read_f64(&dir.join("adjusted.f64"));
+    let rank = read_f64(&dir.join("rank.f64"));
+    let target = fs::read(dir.join("target_a.u8")).unwrap();
+    let cap_ok = fs::read(dir.join("cap_ok.u8")).unwrap();
+    assert_eq!(close.len(), nd * nc);
+
+    // 漲跌停：adjusted.pct_change(fill_method=None) >= / <= ±limit
+    let mut limit_up = vec![false; nd * nc];
+    let mut limit_dn = vec![false; nd * nc];
+    for d in 1..nd {
+        for c in 0..nc {
+            let chg = adjusted[d * nc + c] / adjusted[(d - 1) * nc + c] - 1.0;
+            limit_up[d * nc + c] = chg >= LIMIT;
+            limit_dn[d * nc + c] = chg <= -LIMIT;
+        }
+    }
+
+    // 交易狀態（status_at / can_trade）
+    let listed_txt = read_text(&dir.join("listed.txt"));
+    let mut ll = listed_txt.lines();
+    let checked_for = ymd(ll.next().unwrap());
+    let mut listed = vec![false; nc];
+    for l in ll { if let Some(&i) = code_idx.get(l.trim()) { listed[i] = true; } }
+    let mut status_events: Vec<Vec<(u32, String, u8)>> = vec![Vec::new(); nc];
+    for l in read_text(&dir.join("status.txt")).lines() {
+        let f: Vec<&str> = l.split_whitespace().collect();
+        if f.len() < 4 { continue; }
+        if let Some(&i) = code_idx.get(f[0]) {
+            let s = match f[3] { "TRADABLE" => 0, "SUSPENDED" => 1, "DELISTED" => 2, _ => 0 };
+            status_events[i].push((ymd(f[1]), f[2].to_string(), s));
+        }
+    }
+    let mut tradable = vec![true; nd * nc];
+    for c in 0..nc {
+        let ev = &status_events[c];
+        for d in 0..nd {
+            let day = dates[d];
+            let mut st = 0u8; // 無事件 → TRADABLE
+            for (ed, et, s) in ev.iter() {
+                if (*ed, et.as_str()) <= (day, "133000") { st = *s; }
+            }
+            let mut ok = st == 0;
+            if ok && day >= checked_for && !listed[c] { ok = false; } // UNVERIFIED_LISTING
+            tradable[d * nc + c] = ok;
+        }
+    }
+
+    // 估值價：ffill 後，下市區間歸零（valuation.prepare_valuation, delisted_valuation='zero'）
+    let mut marks = close.clone();
+    for c in 0..nc {
+        let mut last = f64::NAN;
+        for d in 0..nd {
+            let v = marks[d * nc + c];
+            if v.is_nan() { marks[d * nc + c] = last; } else { last = v; }
+        }
+    }
+    for l in read_text(&dir.join("delisted.txt")).lines() {
+        let f: Vec<&str> = l.split_whitespace().collect();
+        if f.len() < 3 { continue; }
+        let Some(&c) = code_idx.get(f[0]) else { continue };
+        let s = ymd(f[1]);
+        let e = if f[2] == "-" { u32::MAX } else { ymd(f[2]) };
+        for d in 0..nd { if dates[d] >= s && dates[d] < e { marks[d * nc + c] = 0.0; } }
+    }
+
+    let mut rebalance = vec![false; nd];
+    for l in read_text(&dir.join("rebalance.txt")).lines() {
+        if let Some(&d) = day_idx.get(&ymd(l.trim())) { rebalance[d] = true; }
+    }
+
+    let mut corp: HashMap<usize, Vec<CorpEvent>> = HashMap::new();
+    for l in read_text(&dir.join("corp.txt")).lines() {
+        let f: Vec<&str> = l.split_whitespace().collect();
+        if f.len() < 7 { continue; }
+        let (Some(&d), Some(&c)) = (day_idx.get(&ymd(f[0])), code_idx.get(f[1])) else { continue };
+        corp.entry(d).or_default().push(CorpEvent {
+            code: c, cash: f[2].parse().unwrap(),
+            payment: if f[3] == "-" { None } else { Some(ymd(f[3])) },
+            ratio: f[4].parse().unwrap(), kind: f[5].to_string(), unresolved: f[6] == "1",
+        });
+    }
+    let mut delivery = HashMap::new();
+    for l in read_text(&dir.join("delivery.txt")).lines() {
+        let f: Vec<&str> = l.split_whitespace().collect();
+        if f.len() < 4 { continue; }
+        if let Some(&c) = code_idx.get(f[0]) { delivery.insert((c, ymd(f[1])), (ymd(f[2]), ymd(f[3]))); }
+    }
+    Data {
+        nd, nc, dates, in_target_index, codes, close, marks, limit_up, limit_dn, rank, target, cap_ok, tradable,
+        rebalance, corp, delivery,
+        start_capital: meta["start_capital"].parse().unwrap(),
+        start_date: ymd(&meta["start_date"]),
+    }
+}
+
+// ---------- 帳務 ----------
+#[derive(Clone, Debug)]
+struct Pos { code: usize, shares: i64, locked: i64, wc: f64 }
+
+struct Book { pos: Vec<Pos> } // 保留插入順序（等同 Python dict）
+impl Book {
+    fn idx(&self, c: usize) -> Option<usize> { self.pos.iter().position(|p| p.code == c) }
+    fn get(&self, c: usize) -> Option<&Pos> { self.pos.iter().find(|p| p.code == c) }
+    fn get_mut(&mut self, c: usize) -> Option<&mut Pos> { self.pos.iter_mut().find(|p| p.code == c) }
+    fn available(&self, c: usize) -> i64 { self.get(c).map(|p| (p.shares - p.locked).max(0)).unwrap_or(0) }
+    fn remove(&mut self, c: usize) { if let Some(i) = self.idx(c) { self.pos.remove(i); } }
+}
+
+struct Receivable { amount: f64, payment: Option<u32>, accrued: u32 }
+struct Pending { code: usize, shares: i64, ex_date: u32 }
+
+struct Ledger { receivables: Vec<Receivable>, pending: Vec<Pending> }
+
+fn number(v: f64) -> f64 { if v.is_nan() { 0.0 } else { v } }
+
+impl Ledger {
+    fn value(&self) -> f64 { py_sum(self.receivables.iter().map(|r| r.amount)) }
+
+    fn unlock(&mut self, data: &Data, day: u32, book: &mut Book) -> Result<(), String> {
+        let mut remaining = Vec::new();
+        for row in self.pending.drain(..) {
+            if row.shares == 0 { continue; }
+            match data.delivery.get(&(row.code, row.ex_date)) {
+                Some(&(release, announced)) if announced <= day && release <= day => {
+                    let p = book.get_mut(row.code).ok_or("Pending stock rights lost before delivery")?;
+                    if p.locked < row.shares { return Err("Pending stock rights lost before delivery".into()); }
+                    p.locked -= row.shares;
+                }
+                _ => remaining.push(row),
+            }
+        }
+        self.pending = remaining;
+        Ok(())
+    }
+
+    fn advance(&mut self, data: &Data, d: usize, book: &mut Book, mut cash: f64) -> Result<f64, String> {
+        let day = data.dates[d];
+        self.unlock(data, day, book)?;
+        if let Some(evs) = data.corp.get(&d) {
+            for ev in evs {
+                let Some(pi) = book.idx(ev.code) else { continue };
+                if ev.unresolved {
+                    return Err(format!("公司行動尚未對帳：{} {}", day, data.codes[ev.code]));
+                }
+                let (shares, locked) = (book.pos[pi].shares, book.pos[pi].locked);
+                let issued = shares - locked;
+                if issued < 0 { return Err("Locked shares exceed total economic shares".into()); }
+                if ev.cash > 0.0 && issued != 0 {
+                    self.receivables.push(Receivable { amount: issued as f64 * ev.cash, payment: ev.payment, accrued: day });
+                }
+                let ratio = ev.ratio;
+                if (ratio - 1.0).abs() > 1e-8 {
+                    let new: i64;
+                    let mut remainder: f64;
+                    if ev.kind == "STOCK_DIVIDEND" {
+                        if ratio < 1.0 { return Err("Stock dividend cannot cancel shares".into()); }
+                        let exact = issued as f64 * (ratio - 1.0);
+                        let extra = (exact + 1e-8).floor() as i64;
+                        new = shares + extra;
+                        remainder = exact - extra as f64;
+                        book.pos[pi].locked = locked + extra;
+                        if extra != 0 { self.pending.push(Pending { code: ev.code, shares: extra, ex_date: day }); }
+                    } else {
+                        let exact = shares as f64 * ratio;
+                        let mut n = (exact + 1e-8).floor() as i64;
+                        remainder = exact - n as f64;
+                        if locked != 0 {
+                            let mut total = 0;
+                            for item in self.pending.iter_mut().filter(|r| r.code == ev.code) {
+                                item.shares = (item.shares as f64 * ratio + 1e-8).floor() as i64;
+                                total += item.shares;
+                            }
+                            book.pos[pi].locked = total;
+                            n = (issued as f64 * ratio + 1e-8).floor() as i64 + total;
+                            remainder = exact - n as f64;
+                            self.pending.retain(|r| r.shares > 0);
+                        }
+                        new = n;
+                    }
+                    if remainder.abs() < 1e-8 { remainder = 0.0; }
+                    let price = number(data.close[d * data.nc + ev.code]);
+                    if remainder != 0.0 && price <= 0.0 {
+                        return Err(format!("無法估值畸零股權益 {} {}", day, data.codes[ev.code]));
+                    }
+                    if remainder != 0.0 {
+                        self.receivables.push(Receivable { amount: remainder * price, payment: None, accrued: day });
+                    }
+                    book.pos[pi].shares = new;
+                }
+            }
+        }
+        self.unlock(data, day, book)?;
+        let mut unsettled = Vec::new();
+        for row in self.receivables.drain(..) {
+            let due = match row.payment {
+                Some(p) => Some(p),
+                None if row.accrued >= UNKNOWN_PAYMENT_FROM =>
+                    Some(civil_from_days(days_from_civil(row.accrued) + UNKNOWN_PAYMENT_DAYS)),
+                None => None,
+            };
+            if matches!(due, Some(x) if x <= day) { cash += row.amount; } else { unsettled.push(row); }
+        }
+        self.receivables = unsettled;
+        Ok(cash)
+    }
+
+    fn pending_value(&self, data: &Data, d: usize) -> f64 {
+        py_sum(self.pending.iter().filter(|r| r.shares != 0)
+            .map(|r| r.shares as f64 * number(data.marks[d * data.nc + r.code])))
+    }
+}
+
+// ---------- 手續費 ----------
+fn order_fee(amount: f64, sell: bool) -> f64 {
+    if amount == 0.0 { return 0.0; }
+    let commission = py_max(MIN_COMMISSION, (amount * BUY_FEE + 1e-9).floor());
+    let sale_rate = py_max(0.0, SELL_FEE - BUY_FEE);
+    let tax = if sell { (amount * sale_rate + 1e-9).floor() } else { 0.0 };
+    commission + tax
+}
+
+/// 同一天同一檔同方向合併成一筆委託（最低手續費只收一次）。
+struct OrderFees { amounts: HashMap<(usize, bool), f64> }
+impl OrderFees {
+    fn quote(&self, c: usize, sell: bool, amount: f64) -> f64 {
+        let prior = *self.amounts.get(&(c, sell)).unwrap_or(&0.0);
+        order_fee(prior + amount, sell) - order_fee(prior, sell)
+    }
+    fn charge(&mut self, c: usize, sell: bool, amount: f64) -> f64 {
+        let f = self.quote(c, sell, amount);
+        *self.amounts.entry((c, sell)).or_insert(0.0) += amount;
+        f
+    }
+}
+
+// ---------- 整數配置（sizing.py）----------
+#[derive(Clone)]
+struct Req { code: usize, price: f64, qty: i64 }
+
+fn proportional_quantities(data: &Data, requests: &[Req], budget: f64) -> HashMap<usize, i64> {
+    let mut rows: Vec<&Req> = requests.iter().collect();
+    rows.sort_by(|a, b| data.codes[a.code].cmp(&data.codes[b.code]));
+    let budget = py_max(0.0, budget);
+    let total = py_sum(rows.iter().map(|r| r.qty as f64 * r.price));
+    let scale = if total > 0.0 { py_min(1.0, budget / total) } else { 0.0 };
+    let mut q: HashMap<usize, i64> = HashMap::new();
+    let mut ideal: HashMap<usize, f64> = HashMap::new();
+    for r in &rows {
+        let id = r.qty as f64 * scale;
+        ideal.insert(r.code, id);
+        q.insert(r.code, 0i64.max(r.qty.min(id.floor() as i64)));
+    }
+    let mut remaining = budget - py_sum(rows.iter().map(|r| q[&r.code] as f64 * r.price));
+    let mut cand = rows.clone();
+    cand.sort_by(|a, b| {
+        let ka = -(ideal[&a.code] - q[&a.code] as f64);
+        let kb = -(ideal[&b.code] - q[&b.code] as f64);
+        ka.partial_cmp(&kb).unwrap().then_with(|| data.codes[a.code].cmp(&data.codes[b.code]))
+    });
+    for r in cand {
+        let cur = q[&r.code];
+        if cur < r.qty && r.price <= remaining + 1e-9 {
+            q.insert(r.code, cur + 1);
+            remaining -= r.price;
+        }
+    }
+    let spent = py_sum(rows.iter().map(|r| q[&r.code] as f64 * r.price));
+    assert!(spent <= budget + 1e-7, "Integer allocation exceeds budget");
+    q
+}
+
+fn proportional_sales(data: &Data, requests: &[Req], required: f64) -> HashMap<usize, i64> {
+    let mut rows: Vec<Req> = requests.to_vec();
+    rows.sort_by(|a, b| data.codes[a.code].cmp(&data.codes[b.code]));
+    let total = py_sum(rows.iter().map(|r| r.qty as f64 * r.price));
+    let required = py_min(py_max(0.0, required), total);
+    let mut q = proportional_quantities(data, &rows, required);
+    let mut sold = py_sum(rows.iter().map(|r| q[&r.code] as f64 * r.price));
+    while sold + 1e-8 < required {
+        let best = rows.iter().filter(|r| q[&r.code] < r.qty).min_by(|a, b| {
+            let ka = (a.price - (required - sold)).abs();
+            let kb = (b.price - (required - sold)).abs();
+            ka.partial_cmp(&kb).unwrap().then_with(|| data.codes[a.code].cmp(&data.codes[b.code]))
+        });
+        let Some(r) = best else { break };
+        *q.get_mut(&r.code).unwrap() += 1;
+        sold += r.price;
+    }
+    q
+}
+
+// ---------- 每週調倉（execution.py execute_week，mode='close'）----------
+fn coef_of(rank: usize) -> f64 { if rank <= 5 { COEFS.0 } else if rank <= 10 { COEFS.1 } else { COEFS.2 } }
+
+struct Week<'a> { data: &'a Data, d: usize }
+impl<'a> Week<'a> {
+    fn px(&self, c: usize) -> f64 { self.data.close[self.d * self.data.nc + c] }
+    fn mark(&self, c: usize) -> f64 { self.data.marks[self.d * self.data.nc + c] }
+    fn can_trade(&self, c: usize) -> bool { self.data.tradable[self.d * self.data.nc + c] }
+    fn lu(&self, c: usize) -> bool { self.data.limit_up[self.d * self.data.nc + c] }
+    fn ld(&self, c: usize) -> bool { self.data.limit_dn[self.d * self.data.nc + c] }
+    fn mv(&self, book: &Book) -> f64 {
+        py_sum(book.pos.iter().filter_map(|p| {
+            let m = self.mark(p.code);
+            if !m.is_nan() && m > 0.0 { Some((p.shares - p.locked).max(0) as f64 * m) } else { None }
+        }))
+    }
+}
+
+fn select_universe(data: &Data, d: usize, book: &Book) -> (Vec<usize>, HashMap<usize, usize>) {
+    let nc = data.nc;
+    let mut codes_a: Vec<usize> = (0..nc)
+        .filter(|&c| data.target[d * nc + c] != 0 && data.cap_ok[d * nc + c] != 0 && data.tradable[d * nc + c])
+        .collect();
+    let score = |c: usize| { let s = data.rank[d * nc + c]; if s.is_nan() { -1.0 } else { s } };
+    codes_a.sort_by(|&a, &b| score(b).partial_cmp(&score(a)).unwrap()); // 穩定排序、由大到小
+    let ranks: HashMap<usize, usize> = codes_a.iter().enumerate().map(|(i, &c)| (c, i + 1)).collect();
+    let held = |c: usize| book.get(c).map(|p| p.shares - p.locked > 0).unwrap_or(false);
+    let retained: Vec<usize> = codes_a.iter().take(A_RETENTION_RANK).copied().filter(|&c| held(c)).take(MAX_HOLD_A).collect();
+    let mut want = retained.clone();
+    let need = MAX_HOLD_A - retained.len();
+    want.extend(codes_a.iter().take(MAX_HOLD_A).copied().filter(|c| !retained.contains(c)).take(need));
+    want.sort_by_key(|c| ranks[c]);
+    let want_rank = want.iter().map(|&c| (c, ranks[&c])).collect();
+    (want, want_rank)
+}
+
+struct Plan { code: usize, target: f64, price: f64, diff: f64 }
+
+fn execute_week(data: &Data, d: usize, book: &mut Book, mut cash: f64, receivable: f64) -> Result<f64, String> {
+    let w = Week { data, d };
+    let mut fees = OrderFees { amounts: HashMap::new() };
+    let (want, want_rank) = select_universe(data, d, book);
+    let rank_of = |c: usize| *want_rank.get(&c).unwrap_or(&8);
+
+    // 賣出：掉出名單者
+    let keys: Vec<usize> = book.pos.iter().map(|p| p.code).collect();
+    for c in keys {
+        if want.contains(&c) { continue; }
+        let sh = book.available(c);
+        if sh == 0 { continue; }
+        let p = w.px(c);
+        if p.is_nan() || p <= 0.0 || !w.can_trade(c) || w.ld(c) { continue; }
+        let fee = fees.charge(c, true, sh as f64 * p);
+        cash += sh as f64 * p - fee;
+        let pp = book.get_mut(c).unwrap();
+        pp.shares -= sh;
+        if pp.shares == 0 { book.remove(c); }
+    }
+
+    let total = cash + w.mv(book) + receivable;
+    let lst: Vec<usize> = want.iter().copied().filter(|&c| {
+        let p = w.px(c);
+        !p.is_nan() && p > 0.0 && w.can_trade(c) && (book.get(c).is_some() || !w.lu(c))
+    }).collect();
+    let mut plans: Vec<Plan> = Vec::new();
+    if !lst.is_empty() {
+        let ccoef: Vec<f64> = lst.iter().map(|&c| match book.get(c) {
+            Some(p) if (p.shares - p.locked).max(0) > 0 && p.wc != 0.0 => p.wc,
+            _ => coef_of(rank_of(c)),
+        }).collect();
+        let sumc = py_sum(ccoef.iter().copied());
+        let pb = total * 1.0 * (1.0 - BUFFER);
+        for (i, &c) in lst.iter().enumerate() {
+            let tv = pb * ccoef[i] / sumc;
+            let p = w.px(c);
+            let cur_sh = book.available(c);
+            plans.push(Plan { code: c, target: tv, price: p, diff: tv - cur_sh as f64 * p });
+        }
+    }
+
+    // 超配減碼
+    for pl in &plans {
+        let c = pl.code;
+        if book.get(c).is_none() || pl.diff >= -pl.price || pl.diff.abs() <= pl.target * THRESH { continue; }
+        if !w.can_trade(c) || w.ld(c) { continue; }
+        let sh = (py_floordiv(-pl.diff, pl.price) as i64).min(book.available(c));
+        if sh <= 0 { continue; }
+        let fee = fees.charge(c, true, sh as f64 * pl.price);
+        cash += sh as f64 * pl.price - fee;
+        let pp = book.get_mut(c).unwrap();
+        pp.shares -= sh;
+        if pp.shares == 0 { book.remove(c); }
+    }
+
+    let pending_buys = |book: &Book, band: bool| -> Vec<Req> {
+        let mut out = Vec::new();
+        for pl in &plans {
+            let c = pl.code;
+            if pl.price <= 0.0 || w.lu(c) { continue; }
+            let current = book.available(c);
+            let gap = pl.target - current as f64 * pl.price;
+            if gap < pl.price && !band { continue; }
+            if current > 0 && !band && gap.abs() <= pl.target * THRESH { continue; }
+            let qty = if band { ((gap / pl.price).ceil() as i64).max(0) } else { ((gap / pl.price).floor() as i64).max(0) };
+            if qty != 0 { out.push(Req { code: c, price: pl.price, qty }); }
+        }
+        out
+    };
+    let reserve = |fees: &OrderFees, reqs: &[Req]| py_sum(reqs.iter().map(|r| fees.quote(r.code, false, r.qty as f64 * r.price)));
+    let buy_budget = |fees: &OrderFees, book: &Book, cash: f64, reqs: &[Req]| {
+        let stocks = w.mv(book);
+        let nav = cash + stocks + receivable;
+        let res = reserve(fees, reqs);
+        py_max(0.0, py_min(cash - res, EXPOSURE_MAX * (nav - res) - stocks))
+    };
+
+    // 先保留整籃買單，必要時按比例賣超配部位籌資
+    let requests = pending_buys(book, false);
+    let demand = py_sum(requests.iter().map(|r| r.qty as f64 * r.price));
+    let stocks = w.mv(book);
+    let nav = cash + stocks + receivable;
+    let buy_cost = reserve(&fees, &requests);
+    let need_cap = py_max(0.0, stocks + demand - EXPOSURE_MAX * (nav - buy_cost));
+    let need_cash = py_max(0.0, demand + buy_cost - cash);
+    let required = py_max(need_cap, need_cash);
+    if required > 0.0 {
+        let mut excess = Vec::new();
+        for pl in &plans {
+            let c = pl.code;
+            if book.get(c).is_none() || !w.can_trade(c) || w.ld(c) { continue; }
+            let qty = (((book.available(c) as f64 * pl.price - pl.target) / pl.price).floor() as i64).max(0);
+            if qty != 0 { excess.push(Req { code: c, price: pl.price, qty }); }
+        }
+        let mut q = proportional_sales(data, &excess, required);
+        for _ in 0..12 {
+            let sale_cost = py_sum(excess.iter().map(|r| fees.quote(r.code, true, q[&r.code] as f64 * r.price)));
+            let funded = py_sum(excess.iter().map(|r| q[&r.code] as f64 * r.price));
+            let needed = py_max(need_cap + EXPOSURE_MAX * sale_cost, need_cash + sale_cost);
+            if funded + 1e-9 >= needed { break; }
+            let rep = proportional_sales(data, &excess, needed);
+            if rep == q { break; }
+            q = rep;
+        }
+        for r in &excess {
+            let qty = q[&r.code];
+            if qty == 0 { continue; }
+            let fee = fees.charge(r.code, true, qty as f64 * r.price);
+            cash += qty as f64 * r.price - fee;
+            let pp = book.get_mut(r.code).unwrap();
+            pp.shares -= qty;
+            if pp.shares == 0 { book.remove(r.code); }
+        }
+    }
+
+    let maximum_buy_shares = |fees: &OrderFees, book: &Book, cash: f64, c: usize, price: f64| -> i64 {
+        let stocks = w.mv(book);
+        let nav = cash + stocks + receivable;
+        let (mut low, mut high) = (0i64, (py_floordiv(cash, price) as i64).max(0));
+        while low < high {
+            let q = (low + high + 1) / 2;
+            let cost = fees.quote(c, false, q as f64 * price);
+            if q as f64 * price + cost <= cash + 1e-9 && stocks + q as f64 * price <= EXPOSURE_MAX * (nav - cost) + 1e-9 {
+                low = q;
+            } else { high = q - 1; }
+        }
+        low
+    };
+    let fill = |fees: &mut OrderFees, book: &mut Book, cash: &mut f64, reqs: &[Req], budget: f64| -> Result<usize, String> {
+        let q = proportional_quantities(data, reqs, budget);
+        let mut n = 0;
+        for r in reqs {
+            let qty = q[&r.code];
+            if qty == 0 { continue; }
+            if qty > maximum_buy_shares(fees, book, *cash, r.code, r.price) {
+                return Err("Reserved buy basket exceeds actual fee-aware exposure budget".into());
+            }
+            let is_new = book.available(r.code) == 0;
+            let fee = fees.charge(r.code, false, qty as f64 * r.price);
+            *cash -= qty as f64 * r.price + fee;
+            let wc = coef_of(rank_of(r.code));
+            match book.get_mut(r.code) {
+                Some(p) => { p.shares += qty; if is_new { p.wc = wc; } }
+                None => book.pos.push(Pos { code: r.code, shares: qty, locked: 0, wc }),
+            }
+            n += 1;
+        }
+        Ok(n)
+    };
+
+    let requests = pending_buys(book, false);
+    let budget = buy_budget(&fees, book, cash, &requests);
+    fill(&mut fees, book, &mut cash, &requests, budget)?;
+    let stocks = w.mv(book);
+    let nav = cash + stocks + receivable;
+    if nav > 0.0 && stocks / nav < EXPOSURE_MIN {
+        for _ in 0..3 {
+            let stocks = w.mv(book);
+            let nav = cash + stocks + receivable;
+            if nav <= 0.0 || stocks / nav >= EXPOSURE_AIM { break; }
+            let reqs = pending_buys(book, true);
+            let budget = py_min(buy_budget(&fees, book, cash, &reqs),
+                                py_max(0.0, EXPOSURE_AIM * (nav - reserve(&fees, &reqs)) - stocks));
+            if fill(&mut fees, book, &mut cash, &reqs, budget)? == 0 { break; }
+        }
+    }
+
+    // 超過倉位上限時減碼
+    let assigned: HashMap<usize, f64> = plans.iter().map(|p| (p.code, p.target)).collect();
+    let mut priority: Vec<(usize, f64)> = book.pos.iter().filter(|p| (p.shares - p.locked).max(0) > 0).map(|p| {
+        let px = w.px(p.code);
+        let key = if px.is_nan() { -1e99 } else { (p.shares - p.locked).max(0) as f64 * px - *assigned.get(&p.code).unwrap_or(&0.0) };
+        (p.code, key)
+    }).collect();
+    priority.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
+    let mut cap_blocked = false;
+    for (c, _) in priority {
+        let stocks = w.mv(book);
+        let nav = cash + stocks + receivable;
+        if nav <= 0.0 || stocks / nav <= EXPOSURE_MAX + 1e-12 { break; }
+        let price = w.px(c);
+        if price.is_nan() || price <= 0.0 || !w.can_trade(c) || w.ld(c) || book.available(c) == 0 { cap_blocked = true; continue; }
+        let (mut low, mut high) = (1i64, book.available(c));
+        while low < high {
+            let q = (low + high) / 2;
+            let cost = fees.quote(c, true, q as f64 * price);
+            if stocks - q as f64 * price <= EXPOSURE_MAX * (nav - cost) + 1e-9 { high = q; } else { low = q + 1; }
+        }
+        let fee = fees.charge(c, true, low as f64 * price);
+        cash += low as f64 * price - fee;
+        let pp = book.get_mut(c).unwrap();
+        pp.shares -= low;
+        if pp.shares == 0 { book.remove(c); }
+    }
+    let stocks = w.mv(book);
+    let final_nav = cash + stocks + receivable;
+    if final_nav > 0.0 && stocks / final_nav > EXPOSURE_MAX + 1e-10 && !cap_blocked {
+        return Err("調倉後股票倉位超過上限，且沒有可核對的成交限制".into());
+    }
+    if cash < -1e-7 || !cash.is_finite() { return Err("模擬現金超支或不是有效數字".into()); }
+    Ok(cash)
+}
+
+// ---------- 每日迴圈（simulation.py run_reference）----------
+struct NavRow { date: u32, nav: f64, cash: f64, stocks: f64, receivables: f64 }
+
+fn run(data: &Data) -> Result<Vec<NavRow>, String> {
+    let mut cash = data.start_capital;
+    let mut book = Book { pos: Vec::new() };
+    let mut ledger = Ledger { receivables: Vec::new(), pending: Vec::new() };
+    let mut out = Vec::new();
+    let nc = data.nc;
+    for d in 0..data.nd {
+        let day = data.dates[d];
+        if day < data.start_date { continue; }
+        cash = ledger.advance(data, d, &mut book, cash)?;
+        let receivable = ledger.value() + ledger.pending_value(data, d);
+        if data.rebalance[d] && data.in_target_index[d] {
+            cash = execute_week(data, d, &mut book, cash, receivable)
+                .map_err(|e| format!("{} {}", day, e))?;
+        }
+        let mv = py_sum(book.pos.iter().filter_map(|p| {
+            let m = data.marks[d * nc + p.code];
+            if !m.is_nan() && m > 0.0 { Some((p.shares - p.locked) as f64 * m) } else { None }
+        }));
+        out.push(NavRow { date: day, nav: cash + mv + receivable, cash, stocks: mv, receivables: receivable });
+    }
+    Ok(out)
+}
+
+fn stats(nav: &[(u32, f64)], start_capital: f64) -> (f64, f64, f64) {
+    let final_ = nav.last().unwrap().1;
+    let years = (days_from_civil(nav.last().unwrap().0) - days_from_civil(nav[0].0)) as f64 / 365.25;
+    let cagr = if years > 0.0 { (final_ / start_capital).powf(1.0 / years) - 1.0 } else { 0.0 };
+    let mut peak = f64::MIN;
+    let mut mdd = 0.0f64;
+    for &(_, v) in nav {
+        peak = peak.max(v);
+        let p = peak.max(start_capital);
+        mdd = mdd.min((v - p) / p);
+    }
+    (final_, cagr, mdd)
+}
+
+fn main() {
+    let dir = PathBuf::from(std::env::args().nth(1).expect("用法：rust_backtest <資料夾> [重複次數]"));
+    let repeat: usize = std::env::args().nth(2).map(|s| s.parse().unwrap()).unwrap_or(20);
+    let t0 = Instant::now();
+    let data = load(&dir);
+    let t_load = t0.elapsed().as_secs_f64();
+    let t1 = Instant::now();
+    let rows = run(&data).unwrap_or_else(|e| panic!("模擬失敗：{e}"));
+    let t_first = t1.elapsed().as_secs_f64();
+    let t2 = Instant::now();
+    for _ in 0..repeat { let _ = run(&data).unwrap(); }
+    let t_avg = if repeat > 0 { t2.elapsed().as_secs_f64() / repeat as f64 } else { t_first };
+
+    let mut csv = String::from("date,nav,cash,stocks,receivables\n");
+    for r in &rows { csv += &format!("{},{:?},{:?},{:?},{:?}\n", r.date, r.nav, r.cash, r.stocks, r.receivables); }
+    fs::write(dir.join("rust_nav.csv"), csv).unwrap();
+
+    let navs: Vec<(u32, f64)> = rows.iter().map(|r| (r.date, r.nav)).collect();
+    let (f, cagr, mdd) = stats(&navs, data.start_capital);
+    println!("Rust：{} 天，期末 {:.4}，CAGR {:.4}%，MDD {:.4}%", rows.len(), f, cagr * 100.0, mdd * 100.0);
+    println!("Rust 時間：載入+前處理 {:.3}s，模擬首次 {:.4}s，模擬平均（{} 次）{:.4}s", t_load, t_first, repeat, t_avg);
+
+    // 與 Python 對照
+    if let Ok(py) = fs::read_to_string(dir.join("python_nav.csv")) {
+        let pyrows: Vec<(u32, f64, f64, f64, f64)> = py.lines().skip(1).map(|l| {
+            let f: Vec<&str> = l.split(',').collect();
+            (ymd(f[0]), f[1].parse().unwrap(), f[2].parse().unwrap(), f[3].parse().unwrap(), f[4].parse().unwrap())
+        }).collect();
+        if pyrows.len() != rows.len() { println!("天數不同：Python {} vs Rust {}", pyrows.len(), rows.len()); }
+        let mut max_abs = 0.0f64; let mut max_rel = 0.0f64; let mut max_day = 0;
+        let mut first_diff: Option<(u32, f64, f64)> = None; let mut exact = 0usize;
+        for (p, r) in pyrows.iter().zip(rows.iter()) {
+            assert_eq!(p.0, r.date, "日期不對齊");
+            let a = (p.1 - r.nav).abs();
+            if a == 0.0 { exact += 1; }
+            if a > max_abs { max_abs = a; max_day = r.date; }
+            max_rel = max_rel.max(a / p.1.abs());
+            if first_diff.is_none() && a > 1e-6 { first_diff = Some((r.date, p.1, r.nav)); }
+        }
+        let pn: Vec<(u32, f64)> = pyrows.iter().map(|p| (p.0, p.1)).collect();
+        let (pf, pc, pm) = stats(&pn, data.start_capital);
+        println!("Python：期末 {:.4}，CAGR {:.4}%，MDD {:.4}%", pf, pc * 100.0, pm * 100.0);
+        println!("逐日淨值：逐位元相同 {}/{} 天，最大絕對差 {:.3e}（{}），最大相對差 {:.3e}", exact, rows.len(), max_abs, max_day, max_rel);
+        match first_diff {
+            Some((d, p, r)) => println!("第一個差異 > 1e-6 的日期 {}：Python {:?} Rust {:?}", d, p, r),
+            None => println!("沒有任何一天差異超過 1e-6"),
+        }
+    }
+}
