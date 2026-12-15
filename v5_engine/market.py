@@ -46,13 +46,13 @@ def load_market(config, root, *, live_rebalance=None, data_root=None, token=None
         return len(s) == 4 and s.isdigit() and not s.startswith("0")
     keep = [c for c in close.columns if common(c)]
 
-    # ===== 排除創新板（-創）=====
+    # ===== 排除創新板（-創、-KY創）；已轉板者只排除轉板日之前 =====
+    from .innovation_board import innovation_codes, still_innovation, unregistered_transfers
     excl_innov = set()
     try:
         _info = data.get("company_basic_info")
         if _info is not None and "公司簡稱" in _info.columns:
-            _key = "stock_id" if "stock_id" in _info.columns else _info.index.name
-            excl_innov = set(_info[_info["公司簡稱"].astype(str).str.contains("-創", na=False, regex=False)][_key].astype(str))
+            excl_innov = innovation_codes(_info)
     except Exception as error:
         raise ValueError(f'公司基本資料讀取失敗，無法排除創新板：{error}') from error
     if _info is None or "公司簡稱" not in _info.columns:
@@ -68,14 +68,14 @@ def load_market(config, root, *, live_rebalance=None, data_root=None, token=None
     roe_dl = roe_raw.deadline()
     roe_dl = roe_dl[[c for c in keep if c in roe_dl.columns]]
     roe_daily = roe_dl.reindex(close.index).ffill().shift(1)
-    roe_ok = (roe_daily > 0).fillna(True)
+    roe_ok = roe_daily > 0    # 沒有 ROE 資料（多為 DR 或已下市股）視為不合格
 
     # ===== 歷史股本（季頻財報 deadline 對齊）=====
     cap_q = data.get("financial_statement:股本").apply(pd.to_numeric, errors="coerce")
     cap_q = cap_q[[c for c in keep if c in cap_q.columns]]
     cap_dl = cap_q.deadline()
     cap_daily = cap_dl.reindex(close.index).ffill().shift(1)
-    cap_ok = (cap_daily >= config.cap_threshold).fillna(True)
+    cap_ok = cap_daily >= config.cap_threshold    # 沒有股本資料視為不合格
     print(f"[V5] 歷史股本序列就緒：{cap_daily.shape[1]} 檔 x {len(cap_daily)} 交易日 | 門檻 {config.cap_threshold/1e5:.0f} 億")
 
     # Total-return signals prevent ex-dividend/split gaps from becoming exits.
@@ -112,7 +112,7 @@ def load_market(config, root, *, live_rebalance=None, data_root=None, token=None
     mid_ok  = (r60 < 75).shift(1)
     rally   = (r20.pct_change(3, fill_method=None) > 0.02).shift(1)
     stuck   = ((r20 > 75).rolling(3).sum() == 3).shift(1)
-    buyA = long_up & mid_ok & rally & stuck & roe_ok & liq.shift(1).fillna(True)
+    buyA = long_up & mid_ok & rally & stuck & roe_ok & liq.shift(1).fillna(True) & ~still_innovation(close.index, close.columns)
     sellA = (close.shift(1) < ma60.shift(1)) | buyA.shift(80).fillna(False)
     targetA = buyA.hold_until(sellA)
 
@@ -178,5 +178,8 @@ def load_market(config, root, *, live_rebalance=None, data_root=None, token=None
     # snapshot bound to an already published signal. Publication stages it.
     context.security_status = refresh_security_status(None,
         LIVE_DAY or raw_close.index[-1], SIGNAL_DAY or raw_close.index[-1])
+    moved = unregistered_transfers(excl_innov, (context.security_status or {}).get('listed', {}))
+    if moved:
+        print('[V5] 提醒：已離開創新板但未登錄轉板日，仍排除：' + ','.join(moved))
     data.close()
     return context

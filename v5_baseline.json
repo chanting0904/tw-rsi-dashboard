@@ -1,7 +1,7 @@
 {
   "date": "2026-10-16",
-  "cagr": 0.5081981101448945,
-  "mdd": -0.3066301749349204,
+  "cagr": 0.48424944856722507,
+  "mdd": -0.3218776683060195,
   "parameters": {
     "threshold": 1,
     "buy_fee": 0.000399,
@@ -23,5 +23,5 @@
     "a_retention_rank": 20
   },
   "execution_policy": "guarded_weekly_capital_v1",
-  "release_version": "V6.0.0"
+  "release_version": "V6.0.24"
 }

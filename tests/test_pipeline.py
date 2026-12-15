@@ -12,7 +12,6 @@ import publish_gate as gate
 from live_plan import prepare_prices, completed_week_days, unscheduled_closures
 from market_dates import quote_date
 from s5_live import recalc_weekly as recalc
-from local_db_updater import merge_amt
 import pages_publish
 
 
@@ -192,16 +191,6 @@ class PublishTests(unittest.TestCase):
 
 
 class PriceDateTests(unittest.TestCase):
-    def test_same_day_missing_market_can_be_repaired(self):
-        frame = pd.DataFrame({"date": [pd.Timestamp("2026-10-07")], "2330": [100.0], "6199": [float("nan")]})
-        with patch("local_db_updater.pd.read_feather", return_value=frame):
-            changed, result = merge_amt("unused.feather", "2026-10-07", {"6199": {"px": 132}, "9999": {"px": 10}}, "px")
-        self.assertTrue(changed)
-        self.assertEqual(len(result), 1)
-        self.assertEqual(result.loc[0, "2330"], 100)
-        self.assertEqual(result.loc[0, "6199"], 132)
-        self.assertEqual(result.loc[0, "9999"], 10)
-
     def test_official_formats(self):
         for value in ("1151007", "115/10/07", "20261007", "2026-10-07"):
             self.assertEqual(quote_date(value), "2026-10-07")

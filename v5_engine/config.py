@@ -9,7 +9,6 @@ class StrategyConfig:
     buy_fee: float = .000399
     sell_fee: float = .003399
     minimum_commission: float = 1.
-    limit: float = .099
     threshold: float = 1.0
     buffer: float = .05
     exposure_min: float = .90

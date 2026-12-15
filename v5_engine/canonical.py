@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 from .recommendations import recommendation_metadata
 from .config import STRATEGY_COEFFICIENTS
 from .security_status import snapshot_hash, can_trade
+from .price_limits import at_limit
 
 def classify_day(wp, trades_df):
     tdate = wp["date"]
@@ -125,8 +126,9 @@ def canonical_for(ctx, wp, trades_df, commit_sha):
         current_price = current_prices.get(o['code'])
         change = current_price/prior_price-1 if prior_price is not None and prior_price>0 else 0.
         allowed = can_trade(ctx,o['code'],wp['date'])
-        acts[-1]['buy_allowed'] = bool(allowed and not change>=cfg.limit)
-        acts[-1]['sell_allowed'] = bool(allowed and not change<=-cfg.limit)
+        limit_up, limit_down = at_limit(ctx.close.at[wp['date'],o['code']] if o['code'] in ctx.close else float('nan'), change, wp['date'])
+        acts[-1]['buy_allowed'] = bool(allowed and not limit_up)
+        acts[-1]['sell_allowed'] = bool(allowed and not limit_down)
         if not metadata['allocation_eligible']:
             acts[-1]['target_weight'] = 0.0
             acts[-1]['target_shares'] = 0

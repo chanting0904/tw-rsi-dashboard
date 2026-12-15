@@ -27,8 +27,8 @@ def run_reference(ctx, weekday=5, mode='close', coefs=STRATEGY_COEFFICIENTS, sta
     adjusted = ctx.adjusted_close if ctx.adjusted_close is not None else price_frame
     from .valuation import prepare_valuation
     ctx.valuation_close = prepare_valuation(ctx, price_frame)
-    changes = adjusted.pct_change(fill_method=None)
-    limit_up, limit_dn = changes >= ctx.config.limit, changes <= -ctx.config.limit
+    from .price_limits import limit_flags
+    limit_up, limit_dn = limit_flags(price_frame, adjusted)
     cash, positions = float(ctx.config.start_capital), {}
     nav_hist, trades, plans = [], [], []
     from .corporate_actions import CorporateLedger
