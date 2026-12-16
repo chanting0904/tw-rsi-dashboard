@@ -1,18 +1,8 @@
 {
  "through": "2026-12-15",
  "historical_through": "2026-10-22",
- "checked_at": "2026-12-15T23:57:19.644904+08:00",
+ "checked_at": "2026-12-16T14:11:36.046202+08:00",
  "sources": [
-  {
-   "name": "2026-12-15:TWSE",
-   "source": "https://www.twse.com.tw/exchangeReport/MI_INDEX",
-   "sha256": "77c7829db3f2db1d8bcc503c470c5faaa9fb5de36b43927e72c06c7427dd3d4e"
-  },
-  {
-   "name": "2026-12-15:TPEx",
-   "source": "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes",
-   "sha256": "34f579dd36a8b88c7b3335a2336ddc11d7268d0f23e355582c9b1c69e128f537"
-  },
   {
    "name": "ex:TWSE",
    "source": "https://www.twse.com.tw/exchangeReport/TWT49U",
@@ -41,12 +31,12 @@
   {
    "name": "ann:sii",
    "source": "https://mopsov.twse.com.tw/mops/web/ajax_t108sb27",
-   "sha256": "b79ffe2de53e6c354ce3f0da9f32962671ffc4f1eecdbfee8d0ba68a4f489f5f"
+   "sha256": "b6199c15f16a1a6813621038ed875f98546430212836033950a465afd815e826"
   },
   {
    "name": "ann:otc",
    "source": "https://mopsov.twse.com.tw/mops/web/ajax_t108sb27",
-   "sha256": "6a96d7b20928d5e9264e0ca2245acc270f5f7842d965b4f9b2d40c244e13fed0"
+   "sha256": "84c4835f8456b175e3b8971de4e1e69b02544881185a25aea65e0fdac0d058e9"
   }
  ],
  "financial_period": "2026Q3",
