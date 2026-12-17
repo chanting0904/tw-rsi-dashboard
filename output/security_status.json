@@ -1,6 +1,6 @@
 {
- "checked_for": "2026-12-11",
- "quote_day": "2026-12-10",
+ "checked_for": "2026-12-18",
+ "quote_day": "2026-12-17",
  "listed": {
   "1101": {
    "name": "台泥",
@@ -7972,8 +7972,8 @@
   }
  },
  "source_dates": {
-  "twse_listed": "2026-12-09",
-  "tpex_listed": "2026-12-10"
+  "twse_listed": "2026-12-16",
+  "tpex_listed": "2026-12-17"
  },
  "events": [
   {
@@ -11755,26 +11755,6 @@
    "label": "上市櫃",
    "observed_on": null,
    "effective_time": "000000"
-  },
-  {
-   "code": "2314",
-   "effective_date": "2026-11-10",
-   "status": "SUSPENDED",
-   "name": "台揚",
-   "source": "https://openapi.twse.com.tw/v1/exchangeReport/TWTAWU",
-   "label": "暫停交易",
-   "observed_on": null,
-   "effective_time": "080000"
-  },
-  {
-   "code": "2314",
-   "effective_date": "2026-11-11",
-   "status": "TRADABLE",
-   "name": "台揚",
-   "source": "https://openapi.twse.com.tw/v1/exchangeReport/TWTAWU",
-   "label": "恢復交易",
-   "observed_on": null,
-   "effective_time": "080000"
   },
   {
    "code": "2315",
@@ -21188,12 +21168,12 @@
   },
   {
    "code": "4804",
-   "effective_date": "2026-12-11",
+   "effective_date": "2026-12-18",
    "status": "SUSPENDED",
    "name": "大略-KY",
    "source": "https://www.tpex.org.tw/openapi/v1/tpex_cmode",
    "label": "停止交易（本次官方狀態）",
-   "observed_on": "2026-12-11",
+   "observed_on": "2026-12-18",
    "effective_time": "000000"
   },
   {
@@ -27827,6 +27807,16 @@
    "effective_time": "000000"
   },
   {
+   "code": "6870",
+   "effective_date": "2026-12-18",
+   "status": "SUSPENDED",
+   "name": "騰雲",
+   "source": "https://www.tpex.org.tw/openapi/v1/tpex_cmode",
+   "label": "停止交易（本次官方狀態）",
+   "observed_on": "2026-12-18",
+   "effective_time": "000000"
+  },
+  {
    "code": "6872",
    "effective_date": "2025-03-07",
    "status": "TRADABLE",
@@ -28325,6 +28315,16 @@
    "label": "上市櫃",
    "observed_on": null,
    "effective_time": "000000"
+  },
+  {
+   "code": "6957",
+   "effective_date": "2026-12-16",
+   "status": "SUSPENDED",
+   "name": "裕慶-KY",
+   "source": "https://openapi.twse.com.tw/v1/exchangeReport/TWTAWU",
+   "label": "暫停交易",
+   "observed_on": null,
+   "effective_time": "080000"
   },
   {
    "code": "6958",
@@ -29748,12 +29748,12 @@
   },
   {
    "code": "8084",
-   "effective_date": "2026-12-11",
+   "effective_date": "2026-12-18",
    "status": "SUSPENDED",
    "name": "巨虹",
    "source": "https://www.tpex.org.tw/openapi/v1/tpex_cmode",
    "label": "停止交易（本次官方狀態）",
-   "observed_on": "2026-12-11",
+   "observed_on": "2026-12-18",
    "effective_time": "000000"
   },
   {
@@ -31888,5 +31888,5 @@
   "tpex_delisted_2025": "https://www.tpex.org.tw/www/zh-tw/company/deListed?date=2025&paging-table=0&paging-size=10000&paging-offset=0&response=json",
   "tpex_delisted_2026": "https://www.tpex.org.tw/www/zh-tw/company/deListed?date=2026&paging-table=0&paging-size=10000&paging-offset=0&response=json"
  },
- "observed_at": "2026-12-10T21:08:29.324088+08:00"
+ "observed_at": "2026-12-17T21:01:36.338830+08:00"
 }

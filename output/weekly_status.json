@@ -1,9 +1,10 @@
 {
-  "state": "failed",
+  "state": "ready",
   "rebalance_date": "2026-12-18",
-  "updated_at": "2026-12-17T20:54:06.616974+08:00",
-  "stage": "pipeline",
+  "updated_at": "2026-12-17T21:02:04.023491+08:00",
+  "stage": "signal",
   "attempt": 1,
   "max_attempts": 3,
-  "run_id": "50051527763"
+  "run_id": "50058120270",
+  "canonical_hash": "bcea545feb9676a7"
 }

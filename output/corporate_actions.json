@@ -1,1 +1,18 @@
-[]
+[
+ {
+  "date": "2026-12-18",
+  "code": "6108",
+  "kind": "CASH_ENTITLEMENT",
+  "amount": 116844.00000000001,
+  "payment": null
+ },
+ {
+  "date": "2026-12-18",
+  "code": "6108",
+  "kind": "CASH_CAPITAL_REDUCTION",
+  "old_shares": 38948,
+  "new_shares": 27263,
+  "locked_shares": 0,
+  "fractional_receivable": 26.225999999936395
+ }
+]
