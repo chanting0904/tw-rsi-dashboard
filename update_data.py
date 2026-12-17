@@ -383,7 +383,7 @@ __DASHBOARD_CSS__
       <div class="capbar"><button id="addback-apply">加總並填入本週總資金</button></div>
       <div id="addback-note" class="note" role="status"></div>
     </div>
-    <details class="capital-explanation"><summary>資金怎麼填？調倉規則說明</summary><div class="note">兩週金額都由你手動輸入，均指「股票市值＋現金」，不是累計投入。續抱股原則上不動；退出、新買、100%差距門檻及90～95%倉位修復才調整。不需輸入交割款。回測已採用相同防買回調倉規則；績效以固定初始資金複利計算，不包含你個人的加減資金。<br>下方「買賣清單」才是兩週資金試算結果；展開的模型資料是參考，不是個人下單清單。</div></details>
+    <details class="capital-explanation"><summary>資金怎麼填？調倉規則說明</summary><div class="note">只靠總資金無法反推你的真實股數，第一次請在下方輸入實際持股（上週可留空），之後才會精準接續。兩週金額都由你手動輸入，均指「股票市值＋現金」，不是累計投入。續抱股原則上不動；退出、新買、100%差距門檻及90～95%倉位修復才調整。不需輸入交割款。回測已採用相同防買回調倉規則；績效以固定初始資金複利計算，不包含你個人的加減資金。<br>下方「買賣清單」才是兩週資金試算結果；展開的模型資料是參考，不是個人下單清單。</div></details>
     <div id="cap-storage-note" class="note" role="status"></div>
 
   </section>
@@ -397,7 +397,7 @@ __DASHBOARD_CSS__
         <label for="order-mode">委託價格</label><select id="order-mode"><option value="stress">買進＋10%／賣出－10%估算</option><option value="reference">依頁面基準行情</option></select>
         <button id="order-calc">用實際持股計算</button><button id="order-clear" class="ghost">清除當次資料</button>
       </div>
-    <div class="note"><b>如果有未成交，或實際股數與理論不同，請輸入全部券商持股；按下計算後，上方買賣清單也會一起改用實際股數。</b><br>持股每週要重新確認，隔週不會自動沿用舊股數。<b>「建議掛單限價」</b>是基準收盤價買進＋1%、賣出－1%：研究顯示買進每多 0.5% 滑價，年化約少 10 點，所以不要直接用 ±10% 的價格掛單；限價較緊時可能部分或全部不成交，未成交的部分依規則下週補單。<b>「資金試算價」</b>只用來預留買進資金，可逐檔修改；±10% 只是資金壓力試算，<b>不是當日官方漲跌停價，也不保證成交</b>；除權息等情況會改變基準。掛單請以券商顯示的有效價格為準。<br>行情及交易狀態都有各自基準日，委託前請再確認當日狀態。只依上方輸入的總資金核對整份調倉是否超支，不需另填現金。請先填上方本週總資金；這裡與上方清單是同一份目標。資金檢查以清單全數成交為前提。</div>
+    <div class="note"><b>如果有未成交，或實際股數與理論不同，請輸入全部券商持股；按下計算後，上方買賣清單也會一起改用實際股數。</b><br>輸入一次即可：若全部照清單成交，下週只要填兩個總資金就會接續；有未成交時再回來更新。<b>「建議掛單限價」</b>是基準收盤價買進＋1%、賣出－1%：研究顯示買進每多 0.5% 滑價，年化約少 10 點，所以不要直接用 ±10% 的價格掛單；限價較緊時可能部分或全部不成交，未成交的部分依規則下週補單。<b>「資金試算價」</b>只用來預留買進資金，可逐檔修改；±10% 只是資金壓力試算，<b>不是當日官方漲跌停價，也不保證成交</b>；除權息等情況會改變基準。掛單請以券商顯示的有效價格為準。<br>行情及交易狀態都有各自基準日，委託前請再確認當日狀態。只依上方輸入的總資金核對整份調倉是否超支，不需另填現金。請先填上方本週總資金；這裡與上方清單是同一份目標。資金檢查以清單全數成交為前提。</div>
       <div id="order-error" class="note" role="alert"></div>
       <div id="order-results" hidden><div id="order-summary" class="note" role="status"></div><div class="order-controls"><button id="order-copy" class="ghost">複製買賣清單</button><span id="order-copy-note" class="note"></span></div><div style="overflow-x:auto"><table id="order-table"></table></div></div>
     </details>
@@ -944,7 +944,7 @@ renderCharts();
 renderHist();
 HistoricalPerformance.init({perf:DATA.perf,onRange:renderMonthlyReturns});
 ORDER_PLANNER_UI=initOrderPlanner({data:DATA,money:M,getCapital:()=>USER_CAPITAL,onHoldings:()=>WEEKLY_CAPITAL_UI?.recalculate(),getTargets:()=>{const targets=WEEKLY_CAPITAL_UI?.getTargets();if(!targets)throw Error('請先完成上方兩週總資金計算，再核對實際持股。');return targets;}});
-WEEKLY_CAPITAL_UI=initWeeklyCapital({data:DATA,money:M,isReady:()=>weeklyCapitalReady(DATA,taipeiDate(),publicWeeklyStatus),onChange:()=>{if(ORDER_PLANNER_UI)ORDER_PLANNER_UI.render();},getActual:()=>ORDER_PLANNER_UI?.getActual()||null});
+WEEKLY_CAPITAL_UI=initWeeklyCapital({data:DATA,money:M,isReady:()=>weeklyCapitalReady(DATA,taipeiDate(),publicWeeklyStatus),onChange:()=>{if(ORDER_PLANNER_UI)ORDER_PLANNER_UI.render();},getActual:useSaved=>ORDER_PLANNER_UI?.getActual(useSaved)||null});
 const deliveryCheck=DATA.share_delivery_check||{};
 $("delivery-check-note").textContent=deliveryCheck.as_of?'配股公告核對基準 '+deliveryCheck.as_of+'｜'+(deliveryCheck.status==='PASS'?'官方來源核對完成':'部分來源或日期待確認，未核實配股仍鎖定'):'配股公告將於下次策略計算時自動核對；未確認日期仍保持鎖定。';
 </script>

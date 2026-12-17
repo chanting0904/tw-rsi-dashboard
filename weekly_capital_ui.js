@@ -89,7 +89,8 @@
         if(!data.sig_validated||!isReady())throw Error('本週訊號尚未確認完成，暫不產生買賣清單；請先確認頁首狀態。');
         const previous=data.previous_capital_signal,current=data.capital_signal;
         const adjustmentReference=data.previous_model_signal||previous;
-        const capital=Number($('cap').value),actual=getActual();
+        const capital=Number($('cap').value),previousBlank=!$('cap-previous').value,actual=getActual(previousBlank);
+        if(previousBlank&&!actual?.holdings){$('order-planner').open=true;throw Error('上週總資金留空時，需要知道你的持股：請在下方「輸入實際持股」填入每檔股數，再按一次「計算本週買賣」。只要輸入一次，下週填兩個總資金就能接續。');}
         // 有本週確認過的實際持股時，原有股數以它為準，上週總資金可留空。
         const previousCapital=Number($('cap-previous').value)||(actual?.holdings?capital:0);
         const known=new Set((current?.actions||[]).map(a=>String(a.stock_code)));
@@ -106,8 +107,8 @@
         const rows=[...plan.rows].filter(r=>r.current||r.target).sort(byRank);
         renderGroupedRows(rows);
         renderOverview(plan,rows);$('weekly-capital-summary').textContent='';
-        if(plan.source==='actual')$('weekly-capital-basis').textContent='本週 '+plan.date+'；✅ 原有股數使用你在下方輸入的實際持股，不是用上週總資金推算。'+(outside.length?'⚠ '+outside.join('、')+' 不在本週策略資料，上方清單沒有列入，請看下方核對表。':'')+' 成交後或股數有變，請更新下方持股再按一次計算；下週要重新輸入。';
-        else $('weekly-capital-basis').textContent=(actual?.stale?'⚠ 下方留有之前輸入的持股，但本週還沒確認，所以沒有採用；請核對後按「用實際持股計算」。':'')+'上週基準 '+plan.previousDate+' → 本週 '+plan.date+'；'+(plan.source==='saved'?'原有股數沿用本瀏覽器上週用 '+money(plan.previousCapital)+' 算出的清單，與上週畫面相同。':'⚠ 注意：這台瀏覽器找不到上週用 '+money(plan.previousCapital)+' 算出的清單'+(entry?'（上週資料已更新）':'')+'，原有股數改依上週模型推算，可能與上週畫面差幾股。有上週的備份碼，請先在下方「貼上備份碼」匯入再重算；沒有的話請對照券商庫存，不同時在下方輸入實際持股核對。')+' 本週清單一律用訊號基準價計算，之後股價漲跌不會改變清單或原有股數，下週會原樣承接。這是理論持股，未連接券商庫存；有未成交或實際股數不同，請在下方輸入完整實際持股，清單會改用真實股數計算。';
+        if(plan.source==='actual')$('weekly-capital-basis').textContent='本週 '+plan.date+'；✅ 原有股數使用你在下方輸入的實際持股，不是用上週總資金推算。'+(outside.length?'⚠ '+outside.join('、')+' 不在本週策略資料，上方清單沒有列入，請看下方核對表。':'')+' 調整後的股數已記在這台瀏覽器：若全部照清單成交，下週「上週總資金」填 '+money(plan.capital)+' 就會精準接續，不用再輸入持股；有未成交或股數不同時，請再更新下方持股。';
+        else $('weekly-capital-basis').textContent=(actual?.stale&&plan.source!=='saved'?'⚠ 下方留有之前輸入的持股，但本週還沒確認，所以沒有採用；請核對後按「用實際持股計算」。':'')+'上週基準 '+plan.previousDate+' → 本週 '+plan.date+'；'+(plan.source==='saved'?'原有股數沿用本瀏覽器上週用 '+money(plan.previousCapital)+' 算出的清單，與上週畫面相同。':'⚠ 注意：這台瀏覽器找不到上週用 '+money(plan.previousCapital)+' 算出的清單'+(entry?'（上週資料已更新）':'')+'，原有股數改依上週模型推算，可能與上週畫面差幾股。有上週的備份碼，請先在下方「貼上備份碼」匯入再重算；沒有的話請對照券商庫存，不同時在下方輸入實際持股核對。')+' 本週清單一律用訊號基準價計算，之後股價漲跌不會改變清單或原有股數，下週會原樣承接。這是理論持股，未連接券商庫存；有未成交或實際股數不同，請在下方輸入完整實際持股，清單會改用真實股數計算。';
         $('weekly-capital-error').textContent='';$('weekly-capital-results').hidden=false;
         record={...anchor.snapshot,previous_capital:previousCapital,price_policy:pricePolicy,signal_basis:snapshotBasis(current)};
         if(!store(record))$('weekly-capital-error').textContent='本次計算有效，但瀏覽器無法儲存股數；請按「存到 Telegram」或「複製備份碼」保存，下週貼回。';

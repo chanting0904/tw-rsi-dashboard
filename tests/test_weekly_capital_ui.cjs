@@ -141,3 +141,31 @@ test('actual holdings are used only when confirmed for this week, and previous c
  assert.equal(JSON.stringify(f.calls[0].actualHoldings),'[{"code":"1101","shares":837}]');
  assert.match(f.$('weekly-capital-basis').textContent,/實際持股.*9999/);
 });
+
+test('blank previous capital explains that holdings are needed and opens the input',()=>{
+ const f=fixture();f.$('cap').value='100000';f.click();
+ assert.equal(f.calls.length,0);assert.equal(f.$('order-planner').open,true);assert.match(f.$('weekly-capital-error').textContent,/輸入實際持股/);
+});
+test('holdings entered once carry exactly into next week from the two totals alone',()=>{
+ const {weeklyCapitalPlan}=require('../weekly_capital.js');
+ const act=(code,extra)=>({stock_code:code,stock_name:code,channel:'A',price:10,target_weight:.31,post_weight:.31,post_shares:3100,current_shares:3100,action:'HOLD',...extra});
+ const list=()=>['1101','1102','1103'].map(c=>act(c)),week=(d)=>({rebalance_date:d,capital_basis:100000,portfolio_value:100000,actions:list()});
+ const quotes=Object.fromEntries(['1101','1102','1103'].map(c=>[c,{price:10,tradable:true}]));
+ const a=week('2026-10-08'),b=week('2026-10-16'),c=week('2026-10-23');
+ const now=weeklyCapitalPlan({previous:a,current:b,previousCapital:100037,capital:100037,quotes,actualHoldings:[{code:'1101',shares:3007},{code:'1102',shares:3191},{code:'1103',shares:3055}]});
+ const next=weeklyCapitalPlan({previous:b,current:c,previousCapital:100037,capital:101000,quotes,snapshot:now.snapshot});
+ assert.equal(next.source,'saved');
+ for(const r of next.rows)assert.equal(r.current,now.rows.find(x=>x.code===r.code).target);
+ assert.deepEqual(next.rows.map(r=>r.current),[3007,3191,3055]);
+});
+test('the main button adopts freshly typed holdings, and saved ones when previous capital is blank',()=>{
+ const elements={},make=()=>({value:'',textContent:'',hidden:false,listeners:{},addEventListener(k,v){this.listeners[k]=v;}}),$=id=>elements[id]??=make(),stored={v6_order_holdings:'1101 837'};
+ const scope={document:{getElementById:$},localStorage:{getItem:k=>stored[k]??null,setItem:(k,v)=>{stored[k]=v;},removeItem:k=>{delete stored[k];}},OrderPlanner:require('../order_planner.js')};
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../order_planner_ui.js'),'utf8'),scope);
+ const api=scope.initOrderPlanner({data:{rebal_date:'2026-10-16',order_quotes:{}},money:String,getCapital:()=>1,getTargets:()=>null});
+ assert.equal(api.getActual().stale,true);
+ assert.equal(api.getActual(true).holdings[0].shares,837);
+ $('order-holdings').value='1101 840';$('order-holdings').listeners.input();assert.equal(api.getActual().holdings[0].shares,840);
+ $('order-holdings').value='亂填';$('order-holdings').listeners.input();assert.throws(()=>api.getActual(),/第1行/);
+ $('order-holdings').value='';$('order-holdings').listeners.input();assert.equal(api.getActual(true),null);
+});

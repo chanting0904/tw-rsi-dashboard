@@ -2,7 +2,7 @@
   'use strict';
   root.initOrderPlanner=function({data,getTargets,getCapital,money,onHoldings=()=>{}}){
     const $=id=>document.getElementById(id);
-    let holdings=null,prices={},lastSides={};
+    let holdings=null,prices={},lastSides={},edited=false;
     // 上次輸入的持股只存在這台裝置的瀏覽器（localStorage），不會上傳。
     const KEY='v6_order_holdings';
     // 記住「哪一週確認過」：隔週只帶回文字供修改，不自動採用舊股數。
@@ -11,6 +11,17 @@
       try{for(const t of getTargets()||[])if(t.name)m[t.name]=String(t.code);}catch(_){}return m;};
     try{const last=localStorage.getItem(KEY);if(last&&!$('order-holdings').value)$('order-holdings').value=last;}catch(_){}
     try{const c=JSON.parse(localStorage.getItem(CONFIRMED)||'null');if(c&&c.week===data.rebal_date&&Array.isArray(c.holdings)&&c.holdings.every(h=>typeof h?.code==='string'&&Number.isSafeInteger(h.shares)&&h.shares>=0))holdings=c.holdings.map(h=>({code:h.code,shares:h.shares,name:''}));}catch(_){}
+    function confirmTyped(){
+      holdings=OrderPlanner.parseHoldings($('order-holdings').value,nameMap());edited=false;prices={};lastSides={};
+      try{localStorage.setItem(KEY,$('order-holdings').value.trim());localStorage.setItem(CONFIRMED,JSON.stringify({week:data.rebal_date,holdings:holdings.map(h=>({code:h.code,shares:h.shares}))}));}catch(_){}
+    }
+    // 上方「計算本週買賣」也會讀這裡：這次剛改過的內容直接採用；上週總資金留空時（useSaved）連帶回的舊內容一起採用。
+    function getActual(useSaved=false){
+      const typed=$('order-holdings').value.trim();
+      if(edited&&!typed){holdings=null;edited=false;try{localStorage.removeItem(KEY);localStorage.removeItem(CONFIRMED);}catch(_){}}
+      if(typed&&(edited||(!holdings&&useSaved)))confirmTyped();
+      return holdings?{holdings:holdings.map(h=>({code:String(h.code),shares:h.shares}))}:typed?{stale:true}:null;
+    }
     const sideLabel=row=>row.side==='SELL'&&row.target>0?'減碼':{BUY:'買進',SELL:'賣出',HOLD:'不用動'}[row.side];
     function render(){
       if(holdings===null)return;
@@ -68,9 +79,10 @@
         };
       }catch(error){$('order-error').textContent=error.message;$('order-results').hidden=true;}
     }
-    $('order-calc').addEventListener('click',()=>{try{holdings=OrderPlanner.parseHoldings($('order-holdings').value,nameMap());try{localStorage.setItem(KEY,$('order-holdings').value.trim());localStorage.setItem(CONFIRMED,JSON.stringify({week:data.rebal_date,holdings:holdings.map(h=>({code:h.code,shares:h.shares}))}));}catch(_){}prices={};lastSides={};onHoldings();render();}catch(e){$('order-error').textContent=e.message;$('order-results').hidden=true;holdings=null;try{localStorage.removeItem(CONFIRMED);}catch(_){}onHoldings();}});
-    $('order-clear').addEventListener('click',()=>{try{localStorage.removeItem(KEY);localStorage.removeItem(CONFIRMED);}catch(_){}holdings=null;prices={};lastSides={};$('order-holdings').value='';$('order-results').hidden=true;$('order-error').textContent='';$('order-copy-note').textContent='';onHoldings();});
+    $('order-calc').addEventListener('click',()=>{try{confirmTyped();onHoldings();render();}catch(e){$('order-error').textContent=e.message;$('order-results').hidden=true;holdings=null;edited=false;try{localStorage.removeItem(CONFIRMED);}catch(_){}onHoldings();}});
+    $('order-clear').addEventListener('click',()=>{try{localStorage.removeItem(KEY);localStorage.removeItem(CONFIRMED);}catch(_){}holdings=null;edited=false;prices={};lastSides={};$('order-holdings').value='';$('order-results').hidden=true;$('order-error').textContent='';$('order-copy-note').textContent='';onHoldings();});
+    $('order-holdings').addEventListener('input',()=>{edited=true;});
     $('order-mode').addEventListener('change',()=>{prices={};render();});
-    return {render,getActual:()=>holdings?{holdings:holdings.map(h=>({code:String(h.code),shares:h.shares}))}:$('order-holdings').value.trim()?{stale:true}:null};
+    return {render,getActual};
   };
 })(typeof globalThis!=='undefined'?globalThis:this);
