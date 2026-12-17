@@ -138,6 +138,17 @@
     return {...result,rows,capital,previousCapital,source,previousDate:previous.rebalance_date,date:current.rebalance_date,withinBudget,bandReached:withinBudget&&result.exposure>=.90-1e-10,
       snapshot:{schema:1,rebalance_date:current.rebalance_date,capital,pendingHoldings,holdings:rows.filter(r=>r.target>0).map(r=>({code:r.code,shares:r.target}))}};
   }
-  root.weeklyCapitalPlan=weeklyCapitalPlan;
-  if(typeof module!=='undefined'&&module.exports)module.exports={weeklyCapitalPlan};
+  // 減資停牌：券商總資產不含該檔，補回「減資後股數×恢復買賣參考價＋待退還股款」。
+  function capitalAddback({broker,items,shares}){
+    if(!Number.isFinite(broker)||broker<0||broker>1e12)throw Error('請填 App 顯示的總資產。');
+    const rows=items.map(item=>{
+      const old=shares[item.code];
+      if(!Number.isSafeInteger(old)||old<0)throw Error('請填 '+item.name+' 減資前的股數（沒有持有填 0）。');
+      const after=Math.floor(old*item.ratio+1e-8),stock=after*item.reference,refund=old*item.refund;
+      return {code:item.code,name:item.name,old,after,stock,refund,total:stock+refund};
+    });
+    return {rows,total:Math.round(broker+rows.reduce((sum,r)=>sum+r.total,0))};
+  }
+  root.weeklyCapitalPlan=weeklyCapitalPlan;root.capitalAddback=capitalAddback;
+  if(typeof module!=='undefined'&&module.exports)module.exports={weeklyCapitalPlan,capitalAddback};
 })(typeof globalThis!=='undefined'?globalThis:this);

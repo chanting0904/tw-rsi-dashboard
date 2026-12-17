@@ -51,6 +51,16 @@ def official_rights_event(kind, before, reference, prev, change):
     return None
 
 
+def cash_reduction_terms(before, reference, par=10.):
+    """退還股款減資的（換股比例, 每股退還現金）；參考價 =（停牌前收盤 − 面額×銷除比例）÷ 保留比例，對不上回傳 None。"""
+    if abs(reference-par) < 1e-6:
+        return None
+    ratio = round((before-par)/(reference-par), 3)
+    if not 0 < ratio < 1 or abs((before-par*(1-ratio))/ratio-reference) > .10:
+        return None
+    return ratio, par*(1-ratio)
+
+
 def build_events(announcements, close, adjusted, official_cash=None, stock_grants=None, splits=None, reductions=None, as_of=None,
                  official_rights=None):
     events = {}
@@ -114,15 +124,14 @@ def build_events(announcements, close, adjusted, official_cash=None, stock_grant
                     # 先標未對帳，下方換股比例核對成功才解除（持有時寧可停止，也不漏算）。
                     item['unresolved_factor']=prior/ref
                 if '退還' in str(reason) or '現金' in str(reason):
-                    # Exchange reference uses (old price - par * cancelled fraction) / retained fraction.
                     matching=ann[(ann['symbol'].astype(str)==code)&(ann['公告日期']<=date)]
                     partext=str(matching.iloc[-1].get('普通股每股面額','10')) if len(matching) else '10'
                     parsed=re.search(r'(\d+(?:\.\d+)?)',partext)
                     par=float(parsed[1]) if parsed else 10.
-                    if abs(ref-par)<1e-6:continue
-                    ratio=round((prior-par)/(ref-par),3)
-                    if not 0<ratio<1 or abs((prior-par*(1-ratio))/ratio-ref)>.10:continue
-                    item.update(ratio=ratio,cash=par*(1-ratio),payment=None,kind='CASH_CAPITAL_REDUCTION')
+                    terms=cash_reduction_terms(prior,ref,par)
+                    if terms is None:continue
+                    ratio,refund=terms
+                    item.update(ratio=ratio,cash=refund,payment=None,kind='CASH_CAPITAL_REDUCTION')
                 elif '虧損' in str(reason):
                     item.update(ratio=round(prior/ref,3),kind='LOSS_CAPITAL_REDUCTION')
                 else:continue

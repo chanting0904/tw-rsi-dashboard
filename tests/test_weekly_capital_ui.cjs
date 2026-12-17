@@ -4,7 +4,7 @@ function fixture({ready=true,blockedStorage=false,data=null,stored:initial=null}
  const $=id=>elements[id]??=(make()),calls=[],copied=[],opened=[];let stored=initial;
  const result={withinBudget:true,bandReached:true,rows:[{code:'1101',name:'fixture',current:10,target:10,change:0,side:'HOLD',reason:'續抱不動'}],invested:94000,cash:6000,fees:0,exposure:.94,previousDate:'2026-10-08',date:'2026-10-16',source:'reconstructed',snapshot:{schema:1,rebalance_date:'2026-10-16',capital:100000,holdings:[{code:'1101',shares:10}]}};
  const scope={document:{getElementById:$,createElement:make},localStorage:{getItem(){if(blockedStorage)throw Error('blocked');return stored;},setItem(k,v){if(blockedStorage)throw Error('blocked');stored=v;},removeItem(){stored=null;}},weeklyCapitalPlan(args){calls.push(args);if(!args.capital||!args.previousCapital)throw Error('兩個金額都必填');return result;},navigator:{clipboard:{writeText:async t=>{copied.push(t);}}},btoa,atob,open:url=>opened.push(url)};
- vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../weekly_capital_ui.js'),'utf8'),scope);
+ scope.capitalAddback=require('../weekly_capital.js').capitalAddback;vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../weekly_capital_ui.js'),'utf8'),scope);
  const api=scope.initWeeklyCapital({data:data||{sig_validated:true,previous_capital_signal:{rebalance_date:'2026-10-08'},capital_signal:{}},money:String,isReady:()=>ready});
  return {$,api,calls,result,created,copied,opened,setReady:v=>ready=v,stored:()=>stored,click:()=>$.call(null,'cap-apply').listeners.click()};
 }
@@ -88,4 +88,23 @@ test('rows show weekly rank badges and are ordered by rank',()=>{const f=fixture
  f.$('cap-previous').value=f.$('cap').value='100000';f.click();
  const badges=f.created.filter(n=>/^stock-rank/.test(n.className)).map(n=>[n.textContent,n.className]);
  assert.deepEqual(badges,[['未入榜','stock-rank rank-none'],['第 1 名','stock-rank rank-top'],['第 17 名','stock-rank rank-keep']]);
+});
+
+test('a suspended capital-reduction holding is added back to the broker total',()=>{
+ const {capitalAddback}=require('../weekly_capital.js');
+ const items=[{code:'6108',name:'競國',ratio:.7,refund:3,reference:43.71,resume_date:'2026-12-18'}];
+ const r=capitalAddback({broker:50000,items,shares:{6108:1001}});
+ assert.equal(r.rows[0].after,700);assert.equal(r.total,Math.round(50000+700*43.71+3003));
+ assert.equal(capitalAddback({broker:50000,items,shares:{6108:0}}).total,50000);
+ assert.throws(()=>capitalAddback({broker:NaN,items,shares:{6108:1}}),/App/);
+ assert.throws(()=>capitalAddback({broker:1,items,shares:{6108:NaN}}),/競國/);
+});
+test('the add-back box is hidden unless a holding is suspended, and fills the weekly capital',()=>{
+ assert.equal(fixture().$('addback').hidden,true);
+ const items=[{code:'6108',name:'競國',ratio:.7,refund:3,reference:40,resume_date:'2026-12-18'}];
+ const f=fixture({data:{sig_validated:true,previous_capital_signal:{rebalance_date:'2026-10-08'},capital_signal:{},capital_addback:items}});
+ assert.equal(f.$('addback').hidden,false);
+ f.$('addback-broker').value='50000';f.$('addback-apply').listeners.click();assert.match(f.$('addback-note').textContent,/競國/);assert.equal(f.$('cap').value,'');
+ f.created.find(n=>n.id==='addback-6108').value='1000';f.$('addback-apply').listeners.click();
+ assert.equal(f.$('cap').value,'81000');assert.match(f.$('addback-note').textContent,/700 股/);
 });

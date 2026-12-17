@@ -154,8 +154,16 @@ if os.path.exists('output/previous_capital_signal.json'):
         _previous_model_signal = dict(_previous_model_signal,
             published_reference_date=str(_published_day),
             reference_reason='NO_OFFICIAL_QUOTES_ON_PUBLISHED_DATE')
+# 減資停牌中的持股：券商總資產通常不含，網頁提供補算；資料讀不到時只是不顯示，不擋發布。
+_capital_addback = []
+try:
+    from v5_engine.capital_addback import addback_items, official_reductions
+    _capital_addback = addback_items(SIG, _previous_capital_signal, official_reductions(HERE, SIG["rebalance_date"]))
+except Exception as _error:
+    print('減資停牌補算資料讀取失敗，網頁不顯示：', _error)
 DATA = {
     "capital_signal": SIG,
+    "capital_addback": _capital_addback,
     "previous_capital_signal": _previous_capital_signal,
     "previous_model_signal": _previous_model_signal,
     "canonical_hash": fingerprint(SIG),
@@ -231,6 +239,9 @@ HTML = """<!DOCTYPE html>
   section h2 .tag{font-size:11px; background:var(--card2); border:1px solid var(--line); padding:2px 8px; border-radius:20px; color:var(--dim); font-weight:normal;}
   .capbar{display:flex; align-items:center; gap:10px; margin-bottom:10px; flex-wrap:wrap;}
   .capbar input{background:var(--card2); border:1px solid var(--line); color:var(--txt); padding:9px 12px; border-radius:8px; font-size:16px; width:200px; font-variant-numeric:tabular-nums;}
+  .addback{border:1px solid var(--warn); border-radius:10px; padding:12px; margin-bottom:10px;}
+  .addback[hidden]{display:none;}
+  .addback p{margin:6px 0 10px;}
   .capbar .cap-info{color:var(--dim); font-size:13px;}
   .capbar .cap-info b{color:var(--txt);}
   button{background:var(--accent); color:#0f1420; border:none; padding:8px 18px; border-radius:8px; font-size:14px; font-weight:700; cursor:pointer;}
@@ -363,6 +374,14 @@ __DASHBOARD_CSS__
       <label for="cap">本週總資金</label><input type="number" id="cap" min="10000" step="10000" placeholder="手動輸入本週總資金">
       <button id="cap-apply">計算本週買賣</button>
       <button id="cap-reset" class="ghost">重新設定</button>
+    </div>
+    <div id="addback" class="addback" hidden>
+      <b>⚠ 有持股正在減資停牌，總資金要補加</b>
+      <p class="note">停牌期間，券商 App 的總資產通常不含這檔。請填減資前的原有股數，網頁會幫你加回來。<b>沒有持有請填 0；如果 App 的總資產已經包含這檔，就不用補。</b></p>
+      <div class="capbar"><label for="addback-broker">App 顯示的總資產</label><input type="number" id="addback-broker" min="0" step="1" placeholder="股票市值＋現金"></div>
+      <div id="addback-rows"></div>
+      <div class="capbar"><button id="addback-apply">加總並填入本週總資金</button></div>
+      <div id="addback-note" class="note" role="status"></div>
     </div>
     <details class="capital-explanation"><summary>資金怎麼填？調倉規則說明</summary><div class="note">兩週金額都由你手動輸入，均指「股票市值＋現金」，不是累計投入。續抱股原則上不動；退出、新買、100%差距門檻及90～95%倉位修復才調整。不需輸入交割款。回測已採用相同防買回調倉規則；績效以固定初始資金複利計算，不包含你個人的加減資金。<br>下方「買賣清單」才是兩週資金試算結果；展開的模型資料是參考，不是個人下單清單。</div></details>
     <div id="cap-storage-note" class="note" role="status"></div>

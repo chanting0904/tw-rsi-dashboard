@@ -149,6 +149,27 @@
         invalidate();prefill();
       }catch(error){$('weekly-capital-import-note').textContent=error.message;}
     });
+    const addback=data.capital_addback||[],addbackInputs={};
+    $('addback').hidden=!addback.length;
+    for(const item of addback){
+      const row=document.createElement('div'),label=document.createElement('label'),input=document.createElement('input');
+      row.className='capbar';input.type='number';input.min='0';input.step='1';input.id='addback-'+item.code;input.placeholder='減資前的股數';
+      label.htmlFor=input.id;label.textContent=item.code+' '+item.name+' 原有股數';
+      addbackInputs[item.code]=input;row.append(label,input);$('addback-rows').appendChild(row);
+    }
+    $('addback-apply').addEventListener('click',()=>{
+      try{
+        const amount=node=>node.value===''?NaN:Number(node.value);
+        const result=root.capitalAddback({broker:amount($('addback-broker')),items:addback,shares:Object.fromEntries(addback.map(x=>[x.code,amount(addbackInputs[x.code])]))});
+        $('cap').value=String(result.total);
+        if(typeof Event==='function')$('cap').dispatchEvent?.(new Event('input'));
+        invalidate();
+        $('addback-note').textContent='已填入本週總資金 '+money(result.total)+'。'+result.rows.filter(r=>r.old).map(r=>{
+          const item=addback.find(x=>x.code===r.code);
+          return r.name+' '+r.old+' 股減資後約 '+r.after+' 股 × '+item.reference+' 元'+(r.refund?'＋待退股款 '+money(r.refund):'')+' ＝ '+money(r.total)+'；'+item.resume_date+' 恢復買賣，下方「當次持股」請填 '+r.after+' 股（以券商實際入帳為準）。';
+        }).join('')+'接著按「計算本週買賣」。恢復買賣後 App 會自動算回這檔，不要重複加。';
+      }catch(error){$('addback-note').textContent=error.message;}
+    });
     prefill();
     return {validateFreshness:()=>{if(plan&&!isReady()){invalidate();$('weekly-capital-error').textContent='本週訊號狀態已改變，舊清單已隱藏；請等待確認後重新計算。';}},getTargets:()=>plan?plan.rows.map(r=>({code:r.code,name:r.name,quantity:r.target})):null};
   };
