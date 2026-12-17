@@ -1,11 +1,13 @@
 """Date-aware official exchange status checks; historical snapshots never filter earlier years."""
 from concurrent.futures import ThreadPoolExecutor
 import datetime
+import http.client
 from functools import lru_cache
 import json
 import hashlib
 from pathlib import Path
 import re
+import time
 import urllib.request
 from zoneinfo import ZoneInfo
 import pandas as pd
@@ -41,7 +43,27 @@ def date_string(value):
     return datetime.date(year, month, day).isoformat()
 
 
+RETRY_DELAYS = (3, 8, 15, 30, 45)
+
+
+def with_retries(call, *, delays=RETRY_DELAYS, sleep=time.sleep):
+    """一次要抓十幾份官方名單，任一份短暫斷線就單獨重抓；用完次數仍失敗照常報錯。"""
+    for delay in (*delays, None):
+        try:
+            return call()
+        except (OSError, http.client.HTTPException, json.JSONDecodeError) as error:   # URLError、逾時、連線中斷、requests 例外皆屬 OSError
+            status = getattr(error, 'code', None) or getattr(getattr(error, 'response', None), 'status_code', None)
+            if delay is None or (status is not None and status < 500 and status != 429):
+                raise
+            print(f'[官方連線] {type(error).__name__}: {error}，{delay} 秒後重抓', flush=True)
+            sleep(delay)
+
+
 def fetch_json(url):
+    return with_retries(lambda: fetch_json_once(url))
+
+
+def fetch_json_once(url):
     request = urllib.request.Request(url, headers={'User-Agent': 'V5-security-status', 'Accept': 'application/json',
                                                   'Cache-Control': 'no-cache'})
     with urllib.request.urlopen(request, timeout=30) as response:

@@ -134,7 +134,10 @@ def resolve_deliveries(events, registered, cutoff, *, start='2015-01-01', cache_
                 if getter:payload=getter(url)
                 else:
                     import requests
-                    response=requests.get(url,timeout=20);response.raise_for_status();payload=response.json()
+                    from .security_status import with_retries
+                    def download():
+                        response=requests.get(url,timeout=20);response.raise_for_status();return response.json()
+                    payload=with_retries(download,delays=(3,8,15))
             parsed=parse_announcements(payload,market,url,cutoff)
             if cache and not cached:
                 from .jsonio import write_json
