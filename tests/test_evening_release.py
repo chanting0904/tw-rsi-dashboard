@@ -72,6 +72,17 @@ class EveningReleaseTests(unittest.TestCase):
         self.assertEqual(self.mode(thursday, evening=True, now=dt.datetime(2026, 12, 10, 21, 5)), 'full')
         self.assertEqual(self.mode(friday, evening=True, now=dt.datetime(2026, 12, 11, 12, 39)), 'full')
 
+    def test_evening_release_starts_at_eight(self):
+        # 主要發布為 20:00（雲端觸發 20:05）；每個晚間排程都要帶 --evening，只有第一個更新日常行情。
+        thursday = dt.date(2026, 12, 17)
+        for clock in ((20, 0), (20, 5)):
+            self.assertEqual(self.mode(thursday, evening=True, daily=True, now=dt.datetime(2026, 12, 17, *clock)), 'full')
+        workflow = (Path(__file__).resolve().parents[1] / '.github/workflows/update_pages.yml').read_text(encoding='utf-8')
+        self.assertIn("'0 12 * * 1-5') python recovery_check.py --evening --daily ;;", workflow)
+        self.assertIn("'0 13 * * 1-5'|'45 13 * * 1-5') python recovery_check.py --evening ;;", workflow)
+        for cron in ('0 12 * * 1-5', '0 13 * * 1-5', '45 13 * * 1-5'):
+            self.assertIn(f"- cron: '{cron}'", workflow)
+
     def test_monday_only_week_is_released_on_previous_friday_evening(self):
         # 2027-02-01 該週只有週一開盤：週四晚上照常發布週五計畫，週五晚上提前發布週一計畫。
         holidays = {'2027-02-02', '2027-02-03', '2027-02-04', '2027-02-05'}
