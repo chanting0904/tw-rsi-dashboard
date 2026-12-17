@@ -241,7 +241,8 @@ HTML = """<!DOCTYPE html>
   .capbar input{background:var(--card2); border:1px solid var(--line); color:var(--txt); padding:9px 12px; border-radius:8px; font-size:16px; width:200px; font-variant-numeric:tabular-nums;}
   .addback{border:1px solid var(--warn); border-radius:10px; padding:12px; margin-bottom:10px;}
   .addback[hidden]{display:none;}
-  .addback p{margin:6px 0 10px;}
+  .addback label{display:flex; align-items:flex-start; gap:8px; cursor:pointer;}
+  .addback input[type=checkbox]{flex:none; width:20px!important; height:20px; margin:1px 0 0; padding:0;}
   .capbar .cap-info{color:var(--dim); font-size:13px;}
   .capbar .cap-info b{color:var(--txt);}
   button{background:var(--accent); color:#0f1420; border:none; padding:8px 18px; border-radius:8px; font-size:14px; font-weight:700; cursor:pointer;}
@@ -376,11 +377,8 @@ __DASHBOARD_CSS__
       <button id="cap-reset" class="ghost">重新設定</button>
     </div>
     <div id="addback" class="addback" hidden>
-      <b>⚠ 有持股正在減資停牌，總資金要補加</b>
-      <p class="note">停牌期間，券商 App 的總資產通常不含這檔。請填減資前的原有股數，網頁會幫你加回來。<b>沒有持有請填 0；如果 App 的總資產已經包含這檔，就不用補。</b></p>
-      <div class="capbar"><label for="addback-broker">App 顯示的總資產</label><input type="number" id="addback-broker" min="0" step="1" placeholder="股票市值＋現金"></div>
-      <div id="addback-rows"></div>
-      <div class="capbar"><button id="addback-apply">加總並填入本週總資金</button></div>
+      <label><input type="checkbox" id="addback-on"> <b id="addback-label"></b></label>
+      <div id="addback-help" class="note"></div>
       <div id="addback-note" class="note" role="status"></div>
     </div>
     <details class="capital-explanation"><summary>資金怎麼填？調倉規則說明</summary><div class="note">只靠總資金無法反推你的真實股數，第一次請在下方輸入實際持股（上週可留空），之後同一台瀏覽器會自動接續上週調整後的股數，與上週總資金填多少無關。兩週金額都由你手動輸入，均指「股票市值＋現金」，不是累計投入。續抱股原則上不動；退出、新買、100%差距門檻及90～95%倉位修復才調整。不需輸入交割款。回測已採用相同防買回調倉規則；績效以固定初始資金複利計算，不包含你個人的加減資金。<br>下方「買賣清單」才是兩週資金試算結果；展開的模型資料是參考，不是個人下單清單。</div></details>
@@ -943,7 +941,7 @@ renderSellNote();
 renderCharts();
 renderHist();
 HistoricalPerformance.init({perf:DATA.perf,onRange:renderMonthlyReturns});
-ORDER_PLANNER_UI=initOrderPlanner({data:DATA,money:M,getCapital:()=>USER_CAPITAL,onHoldings:()=>WEEKLY_CAPITAL_UI?.recalculate(),getTargets:()=>{const targets=WEEKLY_CAPITAL_UI?.getTargets();if(!targets)throw Error('請先完成上方兩週總資金計算，再核對實際持股。');return targets;}});
+ORDER_PLANNER_UI=initOrderPlanner({data:DATA,money:M,getCapital:()=>WEEKLY_CAPITAL_UI?.getCapital()||USER_CAPITAL,onHoldings:()=>WEEKLY_CAPITAL_UI?.recalculate(),getTargets:()=>{const targets=WEEKLY_CAPITAL_UI?.getTargets();if(!targets)throw Error('請先完成上方兩週總資金計算，再核對實際持股。');return targets;}});
 WEEKLY_CAPITAL_UI=initWeeklyCapital({data:DATA,money:M,isReady:()=>weeklyCapitalReady(DATA,taipeiDate(),publicWeeklyStatus),onChange:()=>{if(ORDER_PLANNER_UI)ORDER_PLANNER_UI.render();},getActual:useSaved=>ORDER_PLANNER_UI?.getActual(useSaved)||null});
 const deliveryCheck=DATA.share_delivery_check||{};
 $("delivery-check-note").textContent=deliveryCheck.as_of?'配股公告核對基準 '+deliveryCheck.as_of+'｜'+(deliveryCheck.status==='PASS'?'官方來源核對完成':'部分來源或日期待確認，未核實配股仍鎖定'):'配股公告將於下次策略計算時自動核對；未確認日期仍保持鎖定。';

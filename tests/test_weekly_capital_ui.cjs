@@ -1,11 +1,11 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
-function fixture({ready=true,blockedStorage=false,data=null,stored:initial=null,actual=null}={}){
+function fixture({ready=true,blockedStorage=false,data=null,stored:initial=null,actual=null,today='2026-10-16'}={}){
  const elements={},created=[],make=()=>{const node={value:'',textContent:'',hidden:false,className:'',children:[],listeners:{},addEventListener(k,v){this.listeners[k]=v;},replaceChildren(){this.children=[];},createTHead(){const child=make();this.children.push(child);return child;},createTBody(){const child=make();this.children.push(child);return child;},insertRow(){const child=make();this.children.push(child);return child;},insertCell(){const child=make();this.children.push(child);return child;},appendChild(child){this.children.push(child);},append(...children){this.children.push(...children);}};created.push(node);return node;};
  const $=id=>elements[id]??=(make()),calls=[],copied=[],opened=[];let stored=initial;
  const result={withinBudget:true,bandReached:true,rows:[{code:'1101',name:'fixture',current:10,target:10,change:0,side:'HOLD',reason:'續抱不動'}],invested:94000,cash:6000,fees:0,exposure:.94,previousDate:'2026-10-08',date:'2026-10-16',source:'reconstructed',snapshot:{schema:1,rebalance_date:'2026-10-16',capital:100000,holdings:[{code:'1101',shares:10}]}};
  const scope={document:{getElementById:$,createElement:make},localStorage:{getItem(){if(blockedStorage)throw Error('blocked');return stored;},setItem(k,v){if(blockedStorage)throw Error('blocked');stored=v;},removeItem(){stored=null;}},weeklyCapitalPlan(args){calls.push(args);if(!args.capital||!args.previousCapital)throw Error('兩個金額都必填');return result;},navigator:{clipboard:{writeText:async t=>{copied.push(t);}}},btoa,atob,open:url=>opened.push(url)};
  scope.capitalAddback=require('../weekly_capital.js').capitalAddback;vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../weekly_capital_ui.js'),'utf8'),scope);
- const api=scope.initWeeklyCapital({data:data||{sig_validated:true,previous_capital_signal:{rebalance_date:'2026-10-08'},capital_signal:{}},money:String,isReady:()=>ready,getActual:()=>actual});
+ const api=scope.initWeeklyCapital({data:data||{sig_validated:true,previous_capital_signal:{rebalance_date:'2026-10-08'},capital_signal:{}},money:String,isReady:()=>ready,getActual:()=>actual,today:()=>today});
  return {$,api,calls,result,created,copied,opened,setReady:v=>ready=v,stored:()=>stored,click:()=>$.call(null,'cap-apply').listeners.click()};
 }
 test('partial sells have a distinct visual marker while exits do not',()=>{const f=fixture();f.result.rows=[
@@ -90,25 +90,28 @@ test('rows show weekly rank badges and are ordered by rank',()=>{const f=fixture
  assert.deepEqual(badges,[['未入榜','stock-rank rank-none'],['第 1 名','stock-rank rank-top'],['第 17 名','stock-rank rank-keep']]);
 });
 
-test('a suspended capital-reduction holding is added back to the broker total',()=>{
- const {capitalAddback}=require('../weekly_capital.js');
- const items=[{code:'6108',name:'競國',ratio:.7,refund:3,reference:43.71,resume_date:'2026-12-18'}];
- const r=capitalAddback({broker:50000,items,shares:{6108:1001}});
- assert.equal(r.rows[0].after,700);assert.equal(r.total,Math.round(50000+700*43.71+3003));
- assert.equal(capitalAddback({broker:50000,items,shares:{6108:0}}).total,50000);
- assert.throws(()=>capitalAddback({broker:NaN,items,shares:{6108:1}}),/App/);
- assert.throws(()=>capitalAddback({broker:1,items,shares:{6108:NaN}}),/競國/);
+const reduction=[{code:'6108',name:'競國',ratio:.7,refund:3,reference:40,resume_date:'2026-12-18'}];
+test('a suspended capital-reduction holding is added back from the known shares',()=>{
+ const {capitalAddback}=require('../weekly_capital.js'),go=(current,rebalanceDate)=>capitalAddback({broker:50000,items:reduction,rows:[{code:'6108',current}],rebalanceDate});
+ const after=go(700,'2026-12-18');assert.equal(after.rows[0].old,1000);assert.equal(after.total,50000+28000+3000);
+ assert.equal(go(1000,'2026-12-11').total,81000); // 仍停牌的前一週：持股是減資前股數
+ assert.equal(go(702,'2026-12-18').rows[0].old,1003); // floor(1003×0.7)=702
+ assert.equal(go(0,'2026-12-18').total,50000);
 });
-test('the add-back box is hidden unless a holding is suspended, and fills the weekly capital',()=>{
+test('the broker total is topped up once, remembered as typed, and never twice',()=>{
+ const mk=(day,extra={})=>{const f=fixture({today:day,data:{sig_validated:true,previous_capital_signal:{rebalance_date:'2026-12-11'},capital_signal:{rebalance_date:'2026-12-18',actions:[]},capital_addback:reduction},...extra});
+  f.result.rows=[{code:'6108',name:'競國',current:700,target:0,change:-700,side:'SELL',reason:'退出'}];f.result.snapshot={schema:1,rebalance_date:'2026-12-18',capital:81000,holdings:[]};return f;};
+ const f=mk('2026-12-17');assert.equal(f.$('addback').hidden,false);assert.equal(f.$('addback-on').checked,true);
+ f.$('cap-previous').value='80000';f.$('cap').value='50000';f.click();
+ assert.equal(f.calls.at(-1).capital,81000);assert.match(f.$('addback-note').textContent,/700 股/);
+ const again=mk('2026-12-18',{stored:f.stored()});assert.equal(again.$('cap').value,'50000');assert.equal(again.$('addback-on').checked,true);
+ again.$('cap').value='81500';again.$('cap').listeners.input();assert.equal(again.$('addback-on').checked,false);again.click();assert.equal(again.calls.at(-1).capital,81500);
+ const blank=mk('2026-12-17',{actual:{holdings:[]}});blank.$('cap').value='50000';blank.click();
+ assert.equal(mk('2026-12-17',{stored:blank.stored()}).$('cap-previous').value,''); // 上週留空，不可被本週金額蓋掉
+ const legacy=JSON.parse(f.stored());for(const x of legacy['2026-12-18'].byCapital){delete x.input_capital;delete x.addback;}
+ const old=mk('2026-12-17',{stored:JSON.stringify(legacy)});assert.equal(old.$('cap').value,'81000');assert.equal(old.$('addback-on').checked,false);
  assert.equal(fixture().$('addback').hidden,true);
- const items=[{code:'6108',name:'競國',ratio:.7,refund:3,reference:40,resume_date:'2026-12-18'}];
- const f=fixture({data:{sig_validated:true,previous_capital_signal:{rebalance_date:'2026-10-08'},capital_signal:{},capital_addback:items}});
- assert.equal(f.$('addback').hidden,false);
- f.$('addback-broker').value='50000';f.$('addback-apply').listeners.click();assert.match(f.$('addback-note').textContent,/競國/);assert.equal(f.$('cap').value,'');
- f.created.find(n=>n.id==='addback-6108').value='1000';f.$('addback-apply').listeners.click();
- assert.equal(f.$('cap').value,'81000');assert.match(f.$('addback-note').textContent,/700 股/);
 });
-
 test('confirmed broker holdings replace the estimated shares exactly',()=>{
  const {weeklyCapitalPlan}=require('../weekly_capital.js');
  const act=(code,extra)=>({stock_code:code,stock_name:code,channel:'A',price:10,target_weight:.1,post_weight:.1,post_shares:1000,current_shares:1000,action:'HOLD',...extra});

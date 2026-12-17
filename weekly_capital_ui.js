@@ -34,9 +34,10 @@
     if(body.p!==null)record.pendingHoldings=body.p;
     return record;
   }
-  root.initWeeklyCapital=function({data,money,isReady=()=>true,onChange=()=>{},getActual=()=>null}){
+  root.initWeeklyCapital=function({data,money,isReady=()=>true,onChange=()=>{},getActual=()=>null,today=()=>new Date(Date.now()+8*3600e3).toISOString().slice(0,10)}){
     const $=id=>document.getElementById(id),key='v4_weekly_capital_snapshots_v1';
     let plan=null,record=null,saved={};
+    const addback=data.capital_addback||[],resumed=()=>addback.some(x=>x.resume_date<=today());
     try{saved=JSON.parse(localStorage.getItem(key)||'{}');if(!saved||Array.isArray(saved)||typeof saved!=='object')saved={};}catch(_){saved={};}
     // One week may be tried with several amounts; keep each so the amount actually used can be carried.
     const savedEntries=date=>{const e=saved[date];return !e?[]:Array.isArray(e.byCapital)?e.byCapital:[e];};
@@ -90,22 +91,28 @@
         box.appendChild(table);rootTable.appendChild(box);
       }
     }
-    function invalidate(){plan=null;record=null;resetSummary();$('weekly-capital-copy-note').textContent='';$('weekly-capital-results').hidden=true;$('weekly-capital-error').textContent='請確認兩週總資金後，按「計算本週買賣」。';onChange();}
+    function invalidate(){$('addback-note').textContent='';plan=null;record=null;resetSummary();$('weekly-capital-copy-note').textContent='';$('weekly-capital-results').hidden=true;$('weekly-capital-error').textContent='請確認兩週總資金後，按「計算本週買賣」。';onChange();}
     function calculate(){
       plan=null;record=null;resetSummary();$('weekly-capital-results').hidden=true;$('weekly-capital-copy-note').textContent='';
       try{
         if(!data.sig_validated||!isReady())throw Error('本週訊號尚未確認完成，暫不產生買賣清單；請先確認頁首狀態。');
         const previous=data.previous_capital_signal,current=data.capital_signal;
         const adjustmentReference=data.previous_model_signal||previous;
-        const capital=Number($('cap').value),previousBlank=!$('cap-previous').value,previousInput=Number($('cap-previous').value);
+        const broker=Number($('cap').value),previousBlank=!$('cap-previous').value,previousInput=Number($('cap-previous').value);
         const savedWeek=savedEntries(previous?.rebalance_date),snapshot=carriedEntry(previous,previousInput);
         const actual=getActual(previousBlank&&!snapshot?.actual);
         if(previousBlank&&!actual?.holdings&&!snapshot){$('order-planner').open=true;throw Error('上週總資金留空時，需要知道你的持股：請在下方「輸入實際持股」填入每檔股數，再按一次「計算本週買賣」。只要輸入一次，下週就會自動接續。');}
         // 有本週確認過的實際持股時，原有股數以它為準，上週總資金可留空。
-        const previousCapital=!actual?.holdings&&snapshot?snapshot.capital:previousInput||(actual?.holdings?capital:0);
+        const previousCapital=!actual?.holdings&&snapshot?snapshot.capital:previousInput||(actual?.holdings?broker:0);
         const known=new Set((current?.actions||[]).map(a=>String(a.stock_code)));
         const actualHoldings=actual?.holdings?actual.holdings.filter(h=>known.has(h.code)):null;
         const outside=actual?.holdings?actual.holdings.filter(h=>h.shares&&!known.has(h.code)).map(h=>h.code):[];
+        // 目前持股不受本週總資金影響，先試算一次取得停牌股的股數，再加回總資金。
+        let capital=broker,added=null;
+        if(addback.length&&$('addback-on').checked){
+          const held=root.weeklyCapitalPlan({previous,current,previousCapital,capital:broker,quotes:signalQuotes(current),snapshot,adjustmentReference,actualHoldings});
+          added=root.capitalAddback({broker,items:addback,rows:held.rows,rebalanceDate:current.rebalance_date});capital=added.total;
+        }
         const result=root.weeklyCapitalPlan({previous,current,previousCapital,capital,quotes:data.order_quotes||{},snapshot,adjustmentReference,actualHoldings});
         if(!result.withinBudget)throw Error('受限持股或費用使配置超出本週資金／95%上限，已停止產生可執行清單。');
         const anchor=root.weeklyCapitalPlan({previous,current,previousCapital,capital,quotes:signalQuotes(current),snapshot,adjustmentReference,actualHoldings});
@@ -118,7 +125,8 @@
         if(plan.source==='actual')$('weekly-capital-basis').textContent='本週 '+plan.date+'；✅ 原有股數使用你在下方輸入的實際持股，不是用上週總資金推算。'+(outside.length?'⚠ '+outside.join('、')+' 不在本週策略資料，上方清單沒有列入，請看下方核對表。':'')+' 調整後的股數已記在這台瀏覽器：若全部照清單成交，下週會自動接續，不用再輸入持股；有未成交或股數不同時，請再更新下方持股。';
         else $('weekly-capital-basis').textContent=(actual?.stale&&!(plan.source==='saved'&&snapshot?.actual)?'⚠ 下方留有之前輸入的持股，但本週還沒確認，所以沒有採用；請核對後按「用實際持股計算」。':'')+'上週基準 '+plan.previousDate+' → 本週 '+plan.date+'；'+(plan.source==='saved'?'✅ 原有股數直接接續這台瀏覽器上週調整後的持股，與上週總資金填多少無關。上週有未成交的，請在下方更新實際持股。':'⚠ 注意：這台瀏覽器找不到上週用 '+money(plan.previousCapital)+' 算出的清單'+(savedWeek.length?'（上週資料已更新）':'')+'，原有股數改依上週模型推算，可能與上週畫面差幾股。有上週的備份碼，請先在下方「貼上備份碼」匯入再重算；沒有的話請對照券商庫存，不同時在下方輸入實際持股核對。')+' 本週清單一律用訊號基準價計算，之後股價漲跌不會改變清單或原有股數，下週會原樣承接。這是理論持股，未連接券商庫存；有未成交或實際股數不同，請在下方輸入完整實際持股，清單會改用真實股數計算。';
         $('weekly-capital-error').textContent='';$('weekly-capital-results').hidden=false;
-        record={...anchor.snapshot,...(plan.source==='actual'||(plan.source==='saved'&&snapshot?.actual)?{actual:true}:{}),previous_capital:previousCapital,price_policy:pricePolicy,signal_basis:snapshotBasis(current)};
+        if(addback.length)$('addback-note').textContent=added?.rows.length?'本週總資金 ＝ 你填的 '+money(broker)+added.rows.map(r=>' ＋ '+r.name+' '+r.after+' 股 × '+r.reference+' 元（'+money(r.stock)+'）'+(r.refund?' ＋ 待退股款 '+money(r.refund):'')).join('')+' ＝ '+money(capital):added?'你的持股沒有這檔，沒有加任何金額。':'沒有加回，直接使用你填的 '+money(broker)+'。';
+        record={...anchor.snapshot,...(addback.length?{input_capital:broker,addback:!!added}:{}),...(plan.source==='actual'||(plan.source==='saved'&&snapshot?.actual)?{actual:true}:{}),previous_capital:previousInput||null,price_policy:pricePolicy,signal_basis:snapshotBasis(current)};
         if(!store(record))$('weekly-capital-error').textContent='本次計算有效，但瀏覽器無法儲存股數；請按「存到 Telegram」或「複製備份碼」保存，下週貼回。';
         onChange();
       }catch(error){plan=null;resetSummary();$('weekly-capital-error').textContent=error.message;onChange();}
@@ -127,14 +135,17 @@
     function prefill(){
       const last=date=>{const e=savedEntries(date);return e.length?e[e.length-1]:null;};
       const now=last(data.capital_signal?.rebalance_date),before=last(data.previous_capital_signal?.rebalance_date);
-      const previousValue=now?now.previous_capital:before?.capital,currentValue=now?now.capital:null;
+      const previousValue=now?.previous_capital||before?.capital,currentValue=now?(now.input_capital??now.capital):null;
       let filled=false;
       if(Number.isFinite(previousValue)&&!$('cap-previous').value){$('cap-previous').value=String(previousValue);filled=true;}
       if(Number.isFinite(currentValue)&&!$('cap').value){$('cap').value=String(currentValue);filled=true;if(typeof Event==='function')$('cap').dispatchEvent?.(new Event('input'));}
+      // 舊版紀錄存的是已加回後的總額，不可再加一次；已有本週紀錄時照當時的選擇。
+      if(addback.length)$('addback-on').checked=now?now.addback===true:!resumed();
       if(filled)$('weekly-capital-error').textContent='已帶入這台瀏覽器記住的金額，請確認後按「計算本週買賣」。';
       return filled;
     }
-    $('cap-previous').addEventListener('input',invalidate);$('cap').addEventListener('input',invalidate);
+    $('cap-previous').addEventListener('input',invalidate);$('cap').addEventListener('input',()=>{if(addback.length&&resumed())$('addback-on').checked=false;invalidate();});
+    $('addback-on').addEventListener('change',invalidate);
     $('cap-apply').addEventListener('click',calculate);
     $('cap-reset').addEventListener('click',()=>{$('cap-previous').value='';invalidate();});
     $('weekly-capital-clear').addEventListener('click',()=>{saved={};try{localStorage.removeItem(key);}catch(_){}invalidate();$('weekly-capital-error').textContent='已清除理論股數紀錄；下次依上週模型重新推算。';});
@@ -164,28 +175,10 @@
         invalidate();prefill();
       }catch(error){$('weekly-capital-import-note').textContent=error.message;}
     });
-    const addback=data.capital_addback||[],addbackInputs={};
     $('addback').hidden=!addback.length;
-    for(const item of addback){
-      const row=document.createElement('div'),label=document.createElement('label'),input=document.createElement('input');
-      row.className='capbar';input.type='number';input.min='0';input.step='1';input.id='addback-'+item.code;input.placeholder='減資前的股數';
-      label.htmlFor=input.id;label.textContent=item.code+' '+item.name+' 原有股數';
-      addbackInputs[item.code]=input;row.append(label,input);$('addback-rows').appendChild(row);
-    }
-    $('addback-apply').addEventListener('click',()=>{
-      try{
-        const amount=node=>node.value===''?NaN:Number(node.value);
-        const result=root.capitalAddback({broker:amount($('addback-broker')),items:addback,shares:Object.fromEntries(addback.map(x=>[x.code,amount(addbackInputs[x.code])]))});
-        $('cap').value=String(result.total);
-        if(typeof Event==='function')$('cap').dispatchEvent?.(new Event('input'));
-        invalidate();
-        $('addback-note').textContent='已填入本週總資金 '+money(result.total)+'。'+result.rows.filter(r=>r.old).map(r=>{
-          const item=addback.find(x=>x.code===r.code);
-          return r.name+' '+r.old+' 股減資後約 '+r.after+' 股 × '+item.reference+' 元'+(r.refund?'＋待退股款 '+money(r.refund):'')+' ＝ '+money(r.total)+'；'+item.resume_date+' 恢復買賣，下方「當次持股」請填 '+r.after+' 股（以券商實際入帳為準）。';
-        }).join('')+'接著按「計算本週買賣」。恢復買賣後 App 會自動算回這檔，不要重複加。';
-      }catch(error){$('addback-note').textContent=error.message;}
-    });
+    if(addback.length)$('addback-label').textContent='自動加回停牌中的 '+addback.map(x=>x.name).join('、')+'（上面直接填 App 顯示的總資產）';
+    if(addback.length)$('addback-help').textContent=addback.map(x=>x.name+' '+x.resume_date+' 恢復買賣').join('、')+'。App 的總資產已經包含這檔時請取消勾選，以免重複計算；恢復買賣當天起重新填總資產，會自動取消勾選。';
     prefill();
-    return {validateFreshness:()=>{if(plan&&!isReady()){invalidate();$('weekly-capital-error').textContent='本週訊號狀態已改變，舊清單已隱藏；請等待確認後重新計算。';}},recalculate:()=>{if($('cap').value)calculate();},getTargets:()=>plan?plan.rows.map(r=>({code:r.code,name:r.name,quantity:r.target})):null};
+    return {validateFreshness:()=>{if(plan&&!isReady()){invalidate();$('weekly-capital-error').textContent='本週訊號狀態已改變，舊清單已隱藏；請等待確認後重新計算。';}},recalculate:()=>{if($('cap').value)calculate();},getCapital:()=>plan?plan.capital:null,getTargets:()=>plan?plan.rows.map(r=>({code:r.code,name:r.name,quantity:r.target})):null};
   };
 })(typeof globalThis!=='undefined'?globalThis:this);
