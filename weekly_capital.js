@@ -2,7 +2,7 @@
 (function(root){
   'use strict';
   const validCapital=n=>Number.isFinite(n)&&n>=10000&&n<=1e12;
-  function weeklyCapitalPlan({previous,current,previousCapital,capital,quotes={},snapshot=null,reservedAssets=null,simulation=false,adjustmentsApplied=false,adjustmentReference=null}){
+  function weeklyCapitalPlan({previous,current,previousCapital,capital,quotes={},snapshot=null,reservedAssets=null,simulation=false,adjustmentsApplied=false,adjustmentReference=null,actualHoldings=null}){
     if(!(simulation?Number.isFinite(previousCapital)&&previousCapital>0&&previousCapital<=1e12:validCapital(previousCapital))||!(simulation?Number.isFinite(capital)&&capital>0&&capital<=1e12:validCapital(capital)))throw Error('上週及本週總資金都須為10,000元至1兆元。');
     if(!previous||!current||previous.rebalance_date>=current.rebalance_date)throw Error('缺少有效的上週模型資料，暫不產生下單清單。');
     if(reservedAssets===null)reservedAssets=Number(current.receivables||0)*capital/Number(current.capital_basis||current.portfolio_value||capital);
@@ -14,7 +14,11 @@
     const previousWrittenOff=new Set((previous.restricted_assets||[]).filter(a=>a.policy==='zero'&&a.book_value===0).map(a=>String(a.code)));
     const before=(previous.actions||[]).filter(a=>a.action!=='SELL'&&a.post_shares>0&&(a.allocation_eligible!==false||!previousWrittenOff.has(String(a.stock_code))));
     let source='reconstructed',held={};
-    if(snapshot){
+    if(actualHoldings){
+      // 使用者填的是現在券商庫存（已含減資、配股入帳），不再套用上週到本週的股數換算。
+      for(const h of actualHoldings){if(Object.hasOwn(held,h.code)||!Number.isSafeInteger(h.shares)||h.shares<0)throw Error('實際持股股數無效，請重新輸入。');held[h.code]=h.shares;}
+      source='actual';adjustmentsApplied=true;
+    }else if(snapshot){
       if(snapshot.schema!==1||snapshot.rebalance_date!==previous.rebalance_date||snapshot.capital!==previousCapital||!Array.isArray(snapshot.holdings))throw Error('上週儲存試算與輸入不符。');
       const known=new Set((previous.actions||[]).map(a=>a.stock_code));held={};
       for(const h of snapshot.holdings){if(!known.has(h.code)||Object.hasOwn(held,h.code)||!Number.isSafeInteger(h.shares)||h.shares<0)throw Error('上週儲存股數無效，請清除試算紀錄後重算。');held[h.code]=h.shares;}

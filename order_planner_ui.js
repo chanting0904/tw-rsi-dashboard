@@ -1,13 +1,16 @@
 (function(root){
   'use strict';
-  root.initOrderPlanner=function({data,getTargets,getCapital,money}){
+  root.initOrderPlanner=function({data,getTargets,getCapital,money,onHoldings=()=>{}}){
     const $=id=>document.getElementById(id);
     let holdings=null,prices={},lastSides={};
     // 上次輸入的持股只存在這台裝置的瀏覽器（localStorage），不會上傳。
     const KEY='v6_order_holdings';
+    // 記住「哪一週確認過」：隔週只帶回文字供修改，不自動採用舊股數。
+    const CONFIRMED='v6_order_holdings_confirmed';
     const nameMap=()=>{const m={};for(const [code,q] of Object.entries(data.order_quotes||{}))if(q&&q.name)m[q.name]=code;
       try{for(const t of getTargets()||[])if(t.name)m[t.name]=String(t.code);}catch(_){}return m;};
     try{const last=localStorage.getItem(KEY);if(last&&!$('order-holdings').value)$('order-holdings').value=last;}catch(_){}
+    try{const c=JSON.parse(localStorage.getItem(CONFIRMED)||'null');if(c&&c.week===data.rebal_date&&Array.isArray(c.holdings)&&c.holdings.every(h=>typeof h?.code==='string'&&Number.isSafeInteger(h.shares)&&h.shares>=0))holdings=c.holdings.map(h=>({code:h.code,shares:h.shares,name:''}));}catch(_){}
     const sideLabel=row=>row.side==='SELL'&&row.target>0?'減碼':{BUY:'買進',SELL:'賣出',HOLD:'不用動'}[row.side];
     function render(){
       if(holdings===null)return;
@@ -65,9 +68,9 @@
         };
       }catch(error){$('order-error').textContent=error.message;$('order-results').hidden=true;}
     }
-    $('order-calc').addEventListener('click',()=>{try{holdings=OrderPlanner.parseHoldings($('order-holdings').value,nameMap());try{localStorage.setItem(KEY,$('order-holdings').value.trim());}catch(_){}prices={};lastSides={};render();}catch(e){$('order-error').textContent=e.message;$('order-results').hidden=true;holdings=null;}});
-    $('order-clear').addEventListener('click',()=>{try{localStorage.removeItem(KEY);}catch(_){}holdings=null;prices={};lastSides={};$('order-holdings').value='';$('order-results').hidden=true;$('order-error').textContent='';$('order-copy-note').textContent='';});
+    $('order-calc').addEventListener('click',()=>{try{holdings=OrderPlanner.parseHoldings($('order-holdings').value,nameMap());try{localStorage.setItem(KEY,$('order-holdings').value.trim());localStorage.setItem(CONFIRMED,JSON.stringify({week:data.rebal_date,holdings:holdings.map(h=>({code:h.code,shares:h.shares}))}));}catch(_){}prices={};lastSides={};onHoldings();render();}catch(e){$('order-error').textContent=e.message;$('order-results').hidden=true;holdings=null;try{localStorage.removeItem(CONFIRMED);}catch(_){}onHoldings();}});
+    $('order-clear').addEventListener('click',()=>{try{localStorage.removeItem(KEY);localStorage.removeItem(CONFIRMED);}catch(_){}holdings=null;prices={};lastSides={};$('order-holdings').value='';$('order-results').hidden=true;$('order-error').textContent='';$('order-copy-note').textContent='';onHoldings();});
     $('order-mode').addEventListener('change',()=>{prices={};render();});
-    return {render};
+    return {render,getActual:()=>holdings?{holdings:holdings.map(h=>({code:String(h.code),shares:h.shares}))}:$('order-holdings').value.trim()?{stale:true}:null};
   };
 })(typeof globalThis!=='undefined'?globalThis:this);

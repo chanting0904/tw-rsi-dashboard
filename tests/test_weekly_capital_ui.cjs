@@ -1,11 +1,11 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
-function fixture({ready=true,blockedStorage=false,data=null,stored:initial=null}={}){
+function fixture({ready=true,blockedStorage=false,data=null,stored:initial=null,actual=null}={}){
  const elements={},created=[],make=()=>{const node={value:'',textContent:'',hidden:false,className:'',children:[],listeners:{},addEventListener(k,v){this.listeners[k]=v;},replaceChildren(){this.children=[];},createTHead(){const child=make();this.children.push(child);return child;},createTBody(){const child=make();this.children.push(child);return child;},insertRow(){const child=make();this.children.push(child);return child;},insertCell(){const child=make();this.children.push(child);return child;},appendChild(child){this.children.push(child);},append(...children){this.children.push(...children);}};created.push(node);return node;};
  const $=id=>elements[id]??=(make()),calls=[],copied=[],opened=[];let stored=initial;
  const result={withinBudget:true,bandReached:true,rows:[{code:'1101',name:'fixture',current:10,target:10,change:0,side:'HOLD',reason:'續抱不動'}],invested:94000,cash:6000,fees:0,exposure:.94,previousDate:'2026-10-08',date:'2026-10-16',source:'reconstructed',snapshot:{schema:1,rebalance_date:'2026-10-16',capital:100000,holdings:[{code:'1101',shares:10}]}};
  const scope={document:{getElementById:$,createElement:make},localStorage:{getItem(){if(blockedStorage)throw Error('blocked');return stored;},setItem(k,v){if(blockedStorage)throw Error('blocked');stored=v;},removeItem(){stored=null;}},weeklyCapitalPlan(args){calls.push(args);if(!args.capital||!args.previousCapital)throw Error('兩個金額都必填');return result;},navigator:{clipboard:{writeText:async t=>{copied.push(t);}}},btoa,atob,open:url=>opened.push(url)};
  scope.capitalAddback=require('../weekly_capital.js').capitalAddback;vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../weekly_capital_ui.js'),'utf8'),scope);
- const api=scope.initWeeklyCapital({data:data||{sig_validated:true,previous_capital_signal:{rebalance_date:'2026-10-08'},capital_signal:{}},money:String,isReady:()=>ready});
+ const api=scope.initWeeklyCapital({data:data||{sig_validated:true,previous_capital_signal:{rebalance_date:'2026-10-08'},capital_signal:{}},money:String,isReady:()=>ready,getActual:()=>actual});
  return {$,api,calls,result,created,copied,opened,setReady:v=>ready=v,stored:()=>stored,click:()=>$.call(null,'cap-apply').listeners.click()};
 }
 test('partial sells have a distinct visual marker while exits do not',()=>{const f=fixture();f.result.rows=[
@@ -107,4 +107,37 @@ test('the add-back box is hidden unless a holding is suspended, and fills the we
  f.$('addback-broker').value='50000';f.$('addback-apply').listeners.click();assert.match(f.$('addback-note').textContent,/競國/);assert.equal(f.$('cap').value,'');
  f.created.find(n=>n.id==='addback-6108').value='1000';f.$('addback-apply').listeners.click();
  assert.equal(f.$('cap').value,'81000');assert.match(f.$('addback-note').textContent,/700 股/);
+});
+
+test('confirmed broker holdings replace the estimated shares exactly',()=>{
+ const {weeklyCapitalPlan}=require('../weekly_capital.js');
+ const act=(code,extra)=>({stock_code:code,stock_name:code,channel:'A',price:10,target_weight:.1,post_weight:.1,post_shares:1000,current_shares:1000,action:'HOLD',...extra});
+ const previous={rebalance_date:'2026-10-08',capital_basis:100000,actions:[act('1101'),act('1102')]};
+ const current={rebalance_date:'2026-10-16',capital_basis:100000,portfolio_value:100000,actions:[act('1101',{action:'SELL',target_weight:0,post_shares:0}),act('1102',{current_shares:700})]};
+ const args={previous,current,previousCapital:90000,capital:100000,quotes:{1101:{price:10,tradable:true},1102:{price:10,tradable:true}}};
+ const estimated=weeklyCapitalPlan(args),actual=weeklyCapitalPlan({...args,actualHoldings:[{code:'1101',shares:837},{code:'1102',shares:655}]});
+ assert.equal(estimated.rows.find(r=>r.code==='1101').current,900);
+ assert.equal(actual.source,'actual');
+ assert.equal(actual.rows.find(r=>r.code==='1101').change,-837);
+ assert.equal(actual.rows.find(r=>r.code==='1102').current,655); // 已是換股後庫存，不再乘 0.7
+ assert.throws(()=>weeklyCapitalPlan({...args,actualHoldings:[{code:'1101',shares:-1}]}),/實際持股/);
+});
+test('actual holdings are used only when confirmed for this week, and previous capital becomes optional',()=>{
+ const load=(stored,text='')=>{
+  const elements={},make=()=>({value:'',textContent:'',hidden:false,listeners:{},addEventListener(k,v){this.listeners[k]=v;}}),$=id=>elements[id]??=make();$('order-holdings').value=text;
+  const scope={document:{getElementById:$},localStorage:{getItem:k=>stored[k]??null,setItem:(k,v)=>{stored[k]=v;},removeItem:k=>{delete stored[k];}},OrderPlanner:require('../order_planner.js')};let recalculated=0;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../order_planner_ui.js'),'utf8'),scope);
+  return week=>({$,count:()=>recalculated,api:scope.initOrderPlanner({data:{rebal_date:week,order_quotes:{}},money:String,getCapital:()=>1,getTargets:()=>{throw Error('尚未計算');},onHoldings:()=>recalculated++})});
+ };
+ const stored={},first=load(stored,'1101 837')('2026-10-16');
+ assert.equal(first.api.getActual().stale,true);
+ first.$('order-calc').listeners.click();assert.equal(first.count(),1);
+ assert.equal(JSON.stringify(first.api.getActual().holdings),'[{"code":"1101","shares":837}]');
+ assert.equal(load(stored)('2026-10-16').api.getActual().holdings[0].shares,837);
+ assert.equal(load(stored)('2026-10-23').api.getActual().stale,true);
+ first.$('order-clear').listeners.click();assert.equal(first.api.getActual(),null);assert.equal(Object.keys(stored).length,0);
+ const f=fixture({data:{sig_validated:true,previous_capital_signal:{rebalance_date:'2026-10-08'},capital_signal:{actions:[{stock_code:'1101'}]}},actual:{holdings:[{code:'1101',shares:837},{code:'9999',shares:5}]}});
+ f.result.source='actual';f.$('cap').value='100000';f.click();
+ assert.equal(JSON.stringify(f.calls[0].actualHoldings),'[{"code":"1101","shares":837}]');
+ assert.match(f.$('weekly-capital-basis').textContent,/實際持股.*9999/);
 });

@@ -390,14 +390,14 @@ __DASHBOARD_CSS__
 
   <section class="orders-panel"><div class="orders-heading"><h2>本週理論買賣清單</h2><span>琥珀色為減碼，綠色為全部賣出</span></div><div id="weekly-capital-error" class="note" role="status">請輸入兩週總資金，再按「計算本週買賣」。</div><div id="weekly-capital-results" hidden><div id="weekly-capital-summary" class="note"></div><div id="weekly-capital-basis" class="note basis-note"></div><div class="orders-actions"><button id="weekly-capital-copy" class="ghost">複製買賣清單</button><button id="weekly-capital-tg" class="ghost">存到 Telegram</button><button id="weekly-capital-backup" class="ghost">複製備份碼</button><span id="weekly-capital-copy-note" class="note"></span></div><div id="weekly-capital-table"></div></div><details class="backup-import"><summary>換電腦或手機？貼上備份碼</summary><textarea id="weekly-capital-import-text" rows="3" placeholder="貼上 Telegram 裡的整段訊息，或「V5備份1:」開頭的備份碼"></textarea><button id="weekly-capital-import" class="ghost">匯入備份</button><div id="weekly-capital-import-note" class="note"></div></details><button id="weekly-capital-clear" class="ghost clear-records">清除理論股數紀錄</button></section>
   <section>
-    <details id="order-planner"><summary style="cursor:pointer;font-weight:700">🧾 有未成交或股數不同？輸入實際持股核對買賣（選用）</summary>
+    <details id="order-planner"><summary style="cursor:pointer;font-weight:700">🧾 輸入實際持股：買賣清單改用你的真實股數計算（建議）</summary>
       <div class="note">每行輸入「股票代號 股數」或「名稱 股數」，例如 2033 100 或 大世科 71；單位是股，不是張。目前沒有持股請填「空手」。<b>請輸入完整、已可交易的持股；待領配股不要算入。</b>按「計算」後會記在這台裝置的瀏覽器，下次打開自動帶入；不會上傳或寫回模擬持倉，按「清除當次資料」即刪除。</div>
       <label for="order-holdings">當次持股</label><textarea id="order-holdings" class="order-input" placeholder="大世科 71&#10;2412 104"></textarea>
       <div class="order-controls">
         <label for="order-mode">委託價格</label><select id="order-mode"><option value="stress">買進＋10%／賣出－10%估算</option><option value="reference">依頁面基準行情</option></select>
-        <button id="order-calc">計算買賣差額</button><button id="order-clear" class="ghost">清除當次資料</button>
+        <button id="order-calc">用實際持股計算</button><button id="order-clear" class="ghost">清除當次資料</button>
       </div>
-    <div class="note"><b>如果有未成交，或實際股數與理論不同，請輸入全部券商持股；這裡會用實際股數計算買賣差額。</b><br>目標股數沿用上方總資金試算。<b>「建議掛單限價」</b>是基準收盤價買進＋1%、賣出－1%：研究顯示買進每多 0.5% 滑價，年化約少 10 點，所以不要直接用 ±10% 的價格掛單；限價較緊時可能部分或全部不成交，未成交的部分依規則下週補單。<b>「資金試算價」</b>只用來預留買進資金，可逐檔修改；±10% 只是資金壓力試算，<b>不是當日官方漲跌停價，也不保證成交</b>；除權息等情況會改變基準。掛單請以券商顯示的有效價格為準。<br>行情及交易狀態都有各自基準日，委託前請再確認當日狀態。只依上方輸入的總資金核對整份調倉是否超支，不需另填現金。請先完成上方兩週總資金計算；此處只核對同一份目標與實際持股，不另外產生另一組配置。資金檢查以清單全數成交為前提。</div>
+    <div class="note"><b>如果有未成交，或實際股數與理論不同，請輸入全部券商持股；按下計算後，上方買賣清單也會一起改用實際股數。</b><br>持股每週要重新確認，隔週不會自動沿用舊股數。<b>「建議掛單限價」</b>是基準收盤價買進＋1%、賣出－1%：研究顯示買進每多 0.5% 滑價，年化約少 10 點，所以不要直接用 ±10% 的價格掛單；限價較緊時可能部分或全部不成交，未成交的部分依規則下週補單。<b>「資金試算價」</b>只用來預留買進資金，可逐檔修改；±10% 只是資金壓力試算，<b>不是當日官方漲跌停價，也不保證成交</b>；除權息等情況會改變基準。掛單請以券商顯示的有效價格為準。<br>行情及交易狀態都有各自基準日，委託前請再確認當日狀態。只依上方輸入的總資金核對整份調倉是否超支，不需另填現金。請先填上方本週總資金；這裡與上方清單是同一份目標。資金檢查以清單全數成交為前提。</div>
       <div id="order-error" class="note" role="alert"></div>
       <div id="order-results" hidden><div id="order-summary" class="note" role="status"></div><div class="order-controls"><button id="order-copy" class="ghost">複製買賣清單</button><span id="order-copy-note" class="note"></span></div><div style="overflow-x:auto"><table id="order-table"></table></div></div>
     </details>
@@ -943,8 +943,8 @@ renderSellNote();
 renderCharts();
 renderHist();
 HistoricalPerformance.init({perf:DATA.perf,onRange:renderMonthlyReturns});
-ORDER_PLANNER_UI=initOrderPlanner({data:DATA,money:M,getCapital:()=>USER_CAPITAL,getTargets:()=>{const targets=WEEKLY_CAPITAL_UI?.getTargets();if(!targets)throw Error('請先完成上方兩週總資金計算，再核對實際持股。');return targets;}});
-WEEKLY_CAPITAL_UI=initWeeklyCapital({data:DATA,money:M,isReady:()=>weeklyCapitalReady(DATA,taipeiDate(),publicWeeklyStatus),onChange:()=>{if(ORDER_PLANNER_UI)ORDER_PLANNER_UI.render();}});
+ORDER_PLANNER_UI=initOrderPlanner({data:DATA,money:M,getCapital:()=>USER_CAPITAL,onHoldings:()=>WEEKLY_CAPITAL_UI?.recalculate(),getTargets:()=>{const targets=WEEKLY_CAPITAL_UI?.getTargets();if(!targets)throw Error('請先完成上方兩週總資金計算，再核對實際持股。');return targets;}});
+WEEKLY_CAPITAL_UI=initWeeklyCapital({data:DATA,money:M,isReady:()=>weeklyCapitalReady(DATA,taipeiDate(),publicWeeklyStatus),onChange:()=>{if(ORDER_PLANNER_UI)ORDER_PLANNER_UI.render();},getActual:()=>ORDER_PLANNER_UI?.getActual()||null});
 const deliveryCheck=DATA.share_delivery_check||{};
 $("delivery-check-note").textContent=deliveryCheck.as_of?'配股公告核對基準 '+deliveryCheck.as_of+'｜'+(deliveryCheck.status==='PASS'?'官方來源核對完成':'部分來源或日期待確認，未核實配股仍鎖定'):'配股公告將於下次策略計算時自動核對；未確認日期仍保持鎖定。';
 </script>
