@@ -1,7 +1,7 @@
 {
   "state": "failed",
   "rebalance_date": "2026-12-18",
-  "updated_at": "2026-12-17T20:32:28.179656+08:00",
+  "updated_at": "2026-12-17T20:54:06.616974+08:00",
   "stage": "pipeline",
   "attempt": 1,
   "max_attempts": 3,
