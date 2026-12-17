@@ -1,7 +1,7 @@
 {
  "through": "2026-12-17",
  "historical_through": "2026-10-22",
- "checked_at": "2026-12-17T20:21:27.729250+08:00",
+ "checked_at": "2026-12-17T20:43:27.887551+08:00",
  "sources": [
   {
    "name": "2026-12-17:TWSE",
@@ -41,18 +41,18 @@
   {
    "name": "ann:sii",
    "source": "https://mopsov.twse.com.tw/mops/web/ajax_t108sb27",
-   "sha256": "fc84f66a2481bcf517ad05727e3311b4faa047ddd47124ac9c7bc25eae347784"
+   "sha256": "c47104ec095653899ae818e8531412835ef5f0c8118c19b549d81823628f3627"
   },
   {
    "name": "ann:otc",
    "source": "https://mopsov.twse.com.tw/mops/web/ajax_t108sb27",
-   "sha256": "326c315b73254b9d3216b47499a39302a73d249cb18a0337fe20312d27fb7029"
+   "sha256": "c66ab57851c80f1804f0a94bfbb53f3d83e8ba2b573527150dac9a0fca10d855"
   }
  ],
  "financial_period": "2026Q3",
  "companies": {
-  "status": "PASS",
-  "new_listings": 0
+  "status": "SKIPPED",
+  "reason": "525 Server Error: <none> for url: https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O"
  },
  "status": "PASS",
  "latest_price_date": "2026-12-17",
