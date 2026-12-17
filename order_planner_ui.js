@@ -2,7 +2,7 @@
   'use strict';
   root.initOrderPlanner=function({data,getTargets,getCapital,money,onHoldings=()=>{}}){
     const $=id=>document.getElementById(id);
-    let holdings=null,prices={},lastSides={},edited=false;
+    let holdings=null,prices={},lastSides={},edited=false,oldWeek=false;
     // 上次輸入的持股只存在這台裝置的瀏覽器（localStorage），不會上傳。
     const KEY='v6_order_holdings';
     // 記住「哪一週確認過」：隔週只帶回文字供修改，不自動採用舊股數。
@@ -10,16 +10,23 @@
     const nameMap=()=>{const m={};for(const [code,q] of Object.entries(data.order_quotes||{}))if(q&&q.name)m[q.name]=code;
       try{for(const t of getTargets()||[])if(t.name)m[t.name]=String(t.code);}catch(_){}return m;};
     try{const last=localStorage.getItem(KEY);if(last&&!$('order-holdings').value)$('order-holdings').value=last;}catch(_){}
-    try{const c=JSON.parse(localStorage.getItem(CONFIRMED)||'null');if(c&&c.week===data.rebal_date&&Array.isArray(c.holdings)&&c.holdings.every(h=>typeof h?.code==='string'&&Number.isSafeInteger(h.shares)&&h.shares>=0))holdings=c.holdings.map(h=>({code:h.code,shares:h.shares,name:''}));}catch(_){}
+    try{const c=JSON.parse(localStorage.getItem(CONFIRMED)||'null');if(c&&c.week===data.rebal_date&&Array.isArray(c.holdings)&&c.holdings.every(h=>typeof h?.code==='string'&&Number.isSafeInteger(h.shares)&&h.shares>=0))holdings=c.holdings.map(h=>({code:h.code,shares:h.shares,name:''}));
+      if(c&&c.week!==data.rebal_date){
+        // 留著的是上次調倉「前」的股數，不能當成現在庫存；改帶入上週調整後的持股供核對。
+        oldWeek=true;$('order-holdings').value='';
+        const week=JSON.parse(localStorage.getItem('v4_weekly_capital_snapshots_v1')||'{}')[c.week],list=week?.byCapital||[],last=list.filter(x=>x.actual).pop()||list[list.length-1];
+        if(c.week===data.previous_capital_signal?.rebalance_date&&Array.isArray(last?.holdings))$('order-holdings').value=last.holdings.map(h=>h.code+' '+h.shares).join('\n');
+      }}catch(_){}
     function confirmTyped(){
       holdings=OrderPlanner.parseHoldings($('order-holdings').value,nameMap());edited=false;prices={};lastSides={};
       try{localStorage.setItem(KEY,$('order-holdings').value.trim());localStorage.setItem(CONFIRMED,JSON.stringify({week:data.rebal_date,holdings:holdings.map(h=>({code:h.code,shares:h.shares}))}));}catch(_){}
+      oldWeek=false;
     }
     // 上方「計算本週買賣」也會讀這裡：這次剛改過的內容直接採用；上週總資金留空時（useSaved）連帶回的舊內容一起採用。
     function getActual(useSaved=false){
       const typed=$('order-holdings').value.trim();
       if(edited&&!typed){holdings=null;edited=false;try{localStorage.removeItem(KEY);localStorage.removeItem(CONFIRMED);}catch(_){}}
-      if(typed&&(edited||(!holdings&&useSaved)))confirmTyped();
+      if(typed&&(edited||(!holdings&&useSaved&&!oldWeek)))confirmTyped();
       return holdings?{holdings:holdings.map(h=>({code:String(h.code),shares:h.shares}))}:typed?{stale:true}:null;
     }
     const sideLabel=row=>row.side==='SELL'&&row.target>0?'減碼':{BUY:'買進',SELL:'賣出',HOLD:'不用動'}[row.side];

@@ -134,7 +134,7 @@ test('actual holdings are used only when confirmed for this week, and previous c
  first.$('order-calc').listeners.click();assert.equal(first.count(),1);
  assert.equal(JSON.stringify(first.api.getActual().holdings),'[{"code":"1101","shares":837}]');
  assert.equal(load(stored)('2026-10-16').api.getActual().holdings[0].shares,837);
- assert.equal(load(stored)('2026-10-23').api.getActual().stale,true);
+ const later=load(stored)('2026-10-23');assert.equal(later.$('order-holdings').value,'');assert.equal(later.api.getActual(true),null);
  first.$('order-clear').listeners.click();assert.equal(first.api.getActual(),null);assert.equal(Object.keys(stored).length,0);
  const f=fixture({data:{sig_validated:true,previous_capital_signal:{rebalance_date:'2026-10-08'},capital_signal:{actions:[{stock_code:'1101'}]}},actual:{holdings:[{code:'1101',shares:837},{code:'9999',shares:5}]}});
  f.result.source='actual';f.$('cap').value='100000';f.click();
@@ -168,4 +168,27 @@ test('the main button adopts freshly typed holdings, and saved ones when previou
  $('order-holdings').value='1101 840';$('order-holdings').listeners.input();assert.equal(api.getActual().holdings[0].shares,840);
  $('order-holdings').value='亂填';$('order-holdings').listeners.input();assert.throws(()=>api.getActual(),/第1行/);
  $('order-holdings').value='';$('order-holdings').listeners.input();assert.equal(api.getActual(true),null);
+});
+
+test('last week real holdings carry over whatever previous capital is typed, or none',()=>{
+ const codes=[{stock_code:'1101'},{stock_code:'1102'}],week={rebalance_date:'2026-10-16',actions:codes};
+ const f=fixture({data:{sig_validated:true,previous_capital_signal:{rebalance_date:'2026-10-08'},capital_signal:week},actual:{holdings:[{code:'1101',shares:595}]}});
+ f.result.source='actual';f.result.snapshot={schema:1,rebalance_date:'2026-10-16',capital:117000,holdings:[{code:'1101',shares:595}]};f.$('cap').value='117000';f.click();
+ for(const typed of ['','111600','117000']){
+  const next=fixture({stored:f.stored(),data:{sig_validated:true,previous_capital_signal:week,capital_signal:{rebalance_date:'2026-10-23',actions:codes}}});
+  next.$('cap-previous').value=typed;next.$('cap').value='118000';next.click();
+  assert.equal(next.calls[0].snapshot.holdings[0].shares,595);assert.equal(next.calls[0].previousCapital,117000);assert.equal(next.calls[0].actualHoldings,null);
+ }
+ // 上週訊號事後重算，實際持股仍照樣接續；純試算紀錄則不沿用。
+ const revised=fixture({stored:f.stored(),data:{sig_validated:true,previous_capital_signal:{...week,price_basis_date:'2026-10-15'},capital_signal:{rebalance_date:'2026-10-23',actions:codes}}});
+ revised.$('cap').value='118000';revised.click();assert.equal(revised.calls[0].snapshot.holdings[0].shares,595);
+});
+test('next week the holdings box shows post-trade shares, never the old pre-trade list',()=>{
+ const stored={v6_order_holdings:'1101 837',v6_order_holdings_confirmed:JSON.stringify({week:'2026-10-16',holdings:[{code:'1101',shares:837}]}),
+  v4_weekly_capital_snapshots_v1:JSON.stringify({'2026-10-16':{byCapital:[{capital:1,actual:true,holdings:[{code:'1102',shares:46}]}]}})};
+ const elements={},make=()=>({value:'',textContent:'',hidden:false,listeners:{},addEventListener(k,v){this.listeners[k]=v;}}),$=id=>elements[id]??=make();
+ const scope={document:{getElementById:$},localStorage:{getItem:k=>stored[k]??null,setItem(){},removeItem(){}},OrderPlanner:require('../order_planner.js')};
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../order_planner_ui.js'),'utf8'),scope);
+ const api=scope.initOrderPlanner({data:{rebal_date:'2026-10-23',previous_capital_signal:{rebalance_date:'2026-10-16'},order_quotes:{}},money:String,getCapital:()=>1,getTargets:()=>null});
+ assert.equal($('order-holdings').value,'1102 46');assert.equal(api.getActual(true).stale,true);
 });
