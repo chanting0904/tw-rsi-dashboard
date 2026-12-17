@@ -242,7 +242,7 @@ HTML = """<!DOCTYPE html>
   .addback{border:1px solid var(--warn); border-radius:10px; padding:12px; margin-bottom:10px;}
   .addback[hidden]{display:none;}
   .addback label{display:flex; align-items:flex-start; gap:8px; cursor:pointer;}
-  .addback input[type=checkbox]{flex:none; width:20px!important; height:20px; margin:1px 0 0; padding:0;}
+  .addback input[type=checkbox]{flex:none; width:20px!important; min-width:0!important; max-width:20px; height:20px!important; min-height:0!important; margin:1px 0 0; padding:0;}
   .capbar .cap-info{color:var(--dim); font-size:13px;}
   .capbar .cap-info b{color:var(--txt);}
   button{background:var(--accent); color:#0f1420; border:none; padding:8px 18px; border-radius:8px; font-size:14px; font-weight:700; cursor:pointer;}
