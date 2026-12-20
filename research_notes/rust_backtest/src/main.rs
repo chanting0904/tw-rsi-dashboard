@@ -312,7 +312,17 @@ impl Ledger {
             for ev in evs {
                 let Some(pi) = book.idx(ev.code) else { continue };
                 if ev.unresolved {
-                    return Err(format!("公司行動尚未對帳：{} {}", day, data.codes[ev.code]));
+                    // 研究診斷用：設 RB_LOG_UNRESOLVED=<檔案> 時只記錄、略過該事件繼續跑；預設維持停止。
+                    match std::env::var("RB_LOG_UNRESOLVED") {
+                        Ok(path) if !path.is_empty() => {
+                            use std::io::Write;
+                            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+                                let _ = writeln!(f, "{} {}", day, data.codes[ev.code]);
+                            }
+                            continue;
+                        }
+                        _ => return Err(format!("公司行動尚未對帳：{} {}", day, data.codes[ev.code])),
+                    }
                 }
                 let (shares, locked) = (book.pos[pi].shares, book.pos[pi].locked);
                 let issued = shares - locked;
