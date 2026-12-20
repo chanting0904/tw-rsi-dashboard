@@ -15,6 +15,10 @@ import numpy as np
 UNKNOWN_PAYMENT_DAYS = 45
 UNKNOWN_PAYMENT_FROM = pd.Timestamp('2026-10-16')
 
+# 舊公告資料（2014 年以前）的面額欄位一律寫「無面額」。2014-01-01 前台股面額依法一律 10 元；2014 年為過渡期，
+# 仍有約 40 筆空白，一併以 10 元計。比例若與還原價格因子不符，下方核對仍會標未對帳（持有時停止）。
+PAR_FLEX_FROM = pd.Timestamp('2015-01-01')
+
 
 def receivable_due(row):
     if row.get('payment') is not None:
@@ -85,8 +89,9 @@ def build_events(announcements, close, adjusted, official_cash=None, stock_grant
         ex = pd.to_datetime(row.get('除權交易日'), errors='coerce')
         if stock > 0 and pd.notna(ex):
             par = re.search(r'(\d+(?:\.\d+)?)', str(row.get('普通股每股面額','')))
-            if par and float(par[1]) > 0:
-                share_rows[(ex.normalize(),code)] = (1 + stock / float(par[1]), pd.Timestamp(row['公告日期']).normalize())
+            face = float(par[1]) if par else 10. if pd.Timestamp(row['公告日期']) < PAR_FLEX_FROM else 0.
+            if face > 0:
+                share_rows[(ex.normalize(),code)] = (1 + stock / face, pd.Timestamp(row['公告日期']).normalize())
     for (day,code),(cash,payment,known_on) in cash_rows.items():
         event(day,code).update(cash=cash,payment=payment,cash_known_on=known_on)
     for (day,code),(ratio,known_on) in share_rows.items():

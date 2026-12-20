@@ -130,5 +130,22 @@ class CorporateActionTests(unittest.TestCase):
         missing=build_events(ann,raw,adjusted,reductions=[(reasons[['4107']],before,reference)])[days[1]]['4107']
         self.assertIn('unresolved_factor',missing)
 
+    def test_pre_2015_announcement_without_par_uses_ten_dollar_par(self):
+        # 2014 年以前的公告面額欄位寫「無面額」；當時面額依法為 10 元，配股 1.5 元＝每股配 0.15 股。
+        days=pd.to_datetime(['2014-08-05','2014-08-06'])
+        raw=pd.DataFrame({'5007':[91.1,80.]},index=days)
+        adjusted=pd.DataFrame({'5007':[91.1,80.*91.1/77.47]},index=days)
+        def ann(announced):
+            return pd.DataFrame([{'symbol':'5007','公告日期':pd.Timestamp(announced),'普通股每股面額':'無面額',
+                '除權交易日':days[1],'除息交易日':days[1],'盈餘轉增資配股(元/股)':1.5,'盈餘分配之股東現金股利(元/股)':2.}])
+        item=build_events(ann('2014-07-15'),raw,adjusted)[days[1]]['5007']
+        self.assertAlmostEqual(item['ratio'],1.15,9)
+        self.assertEqual(item['kind'],'STOCK_DIVIDEND')
+        self.assertNotIn('unresolved_factor',item)
+        # 2015 年起的公告缺面額不推定，仍須停下。
+        later=build_events(ann('2015-07-15'),raw,adjusted)[days[1]]['5007']
+        self.assertNotIn('ratio',later)
+        self.assertIn('unresolved_factor',later)
+
 if __name__=='__main__':
     unittest.main()
