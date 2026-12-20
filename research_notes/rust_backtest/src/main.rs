@@ -525,12 +525,25 @@ fn rank_mult(pr: &Params, vals: &[(usize, f64)]) -> HashMap<usize, f64> {
 fn sr_multipliers(pr: &Params, data: &Data, d: usize, want: &[usize]) -> HashMap<usize, f64> {
     let nc = data.nc;
 
-    let perm: Vec<usize> = if pr.sr_shuffle_seed != 0 { sr_perm(pr.sr_shuffle_seed, nc) } else { Vec::new() };
+    let perm: Vec<usize> = if pr.sr_shuffle_seed != 0 && !perm_within() { sr_perm(pr.sr_shuffle_seed, nc) } else { Vec::new() };
 
     let at = |v: &Vec<f64>, c: usize| { let c2 = if perm.is_empty() { c } else { perm[c] }; v[d * nc + c2] };
     let ms = rank_mult(pr, &want.iter().map(|&c| (c, at(&data.v7_streak, c))).collect::<Vec<_>>());
     let mr = rank_mult(pr, &want.iter().map(|&c| (c, at(&data.v7_rma, c))).collect::<Vec<_>>());
-    want.iter().map(|&c| (c, (ms[&c] * mr[&c]).clamp(0.5, 1.5))).collect()
+    let mult: Vec<f64> = want.iter().map(|&c| (ms[&c] * mr[&c]).clamp(0.5, 1.5)).collect();
+    // RB_PERM_WITHIN=1：安慰劑改成每週只在候選名單內打亂係數（係數分布不變）；預設仍是整段打亂代號
+    if pr.sr_shuffle_seed != 0 && perm_within() {
+        let key = pr.sr_shuffle_seed ^ (d as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        let mut idx: Vec<usize> = (0..want.len()).collect();
+        idx.sort_by(|&a, &b| random_key(key, want[a]).partial_cmp(&random_key(key, want[b])).unwrap());
+        return want.iter().enumerate().map(|(i, &c)| (c, mult[idx[i]])).collect();
+    }
+    want.iter().copied().zip(mult).collect()
+}
+
+fn perm_within() -> bool {
+    static FLAG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *FLAG.get_or_init(|| std::env::var("RB_PERM_WITHIN").map(|v| v == "1").unwrap_or(false))
 }
 
 fn sr_perm(seed: u64, nc: usize) -> Vec<usize> {
