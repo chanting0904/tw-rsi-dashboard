@@ -13,6 +13,9 @@ SRc＋衰減（2026-12-13 加入，2027-02 複審主案，參數 2026-12-12 固�
   只當參考；真正樣本外自 2026-12-12 起。
 只用營收加速（2026-12-21 加入，觀察用）：只用 RMA3_6 前 30% ×1.5、後 30% ×0.5（進場鎖定），不含 STREAK 與衰減。
   看過 2009～2026 全時期結果後才挑出，屬事後挑選，真正樣本外自 2026-12-21 起。
+RMA×COMP5（2026-12-21 加入，觀察用，2/2 複審參考）：候選內 RMA3_6 與 COMP5 各自前 30% ×1.5、後 30% ×0.5，相乘截 0.5～1.5，
+  進場鎖定，無衰減。COMP5＝C90、PREIPO 長、L375−、F500−、SKEW60− 各自每日全市場百分位的平均（至少 3 個有值），shift(1)。
+  成分 12-21 才選出，真正樣本外自 2026-12-21 起。
 每週排程執行一次：
   1. 本週已發布計畫：逐檔記下營收年增、訊號天數、K 與衰減係數，及套用後的近似權重
   2. 同一套引擎跑 V6 原版、V6+K、V6+衰減+K、V7、V7+D（週五調倉）：實盤起點 2026-10-02 與參數固定日 2026-11-23
@@ -152,6 +155,30 @@ def revenue_factors_daily(index, columns):
     return streak, rma
 
 
+def comp5_daily(ctx):
+    """COMP5（與 12-21 研究定義相同）：C90、PREIPO 長、L375−、F500−、SKEW60− 各自全市場百分位平均，shift(1)。"""
+    adj = ctx.adjusted_close if ctx.adjusted_close is not None else ctx.close
+    idx, codes = adj.index, adj.columns
+    f = adj / ctx.close
+    ah, al = ctx.high.reindex(index=idx, columns=codes) * f, ctx.low.reindex(index=idx, columns=codes) * f
+    up = (al > ah.shift(1)).astype(float).where(ah.shift(1).notna() & al.notna())
+    dn = (ah < al.shift(1)).astype(float).where(al.shift(1).notna() & ah.notna())
+    c90 = (up - dn).rolling(90, min_periods=72).sum()
+    info = pd.read_feather("local_db/basic_info.feather").drop_duplicates("stock_id")
+    info.index = info.stock_id.astype(str)
+    td = lambda k: pd.to_datetime(info[k], errors="coerce")
+    pre = ((td("上市日期").fillna(td("上櫃日期")) - td("成立日期")).dt.days / 365.25).reindex(codes)
+    pre = pd.DataFrame(np.tile(pre.to_numpy(), (len(idx), 1)), index=idx, columns=codes)
+    r = np.log(adj).diff()
+    beat = r.gt(r.mean(axis=1), axis=0).astype(float).where(r.notna())
+    l375 = -beat.rolling(375, min_periods=300).mean()
+    f500 = -ctx.targetA.reindex(index=idx, columns=codes).fillna(False).astype(float).shift(20).rolling(500, min_periods=400).mean()
+    skw = -r.rolling(60, min_periods=48).skew()
+    parts = [x.astype(float).replace([np.inf, -np.inf], np.nan).rank(axis=1, pct=True) for x in (c90, pre, l375, f500, skw)]
+    cnt = sum(x.notna().astype(int) for x in parts)
+    return ((sum(x.fillna(0) for x in parts) / cnt).where(cnt >= 3)).shift(1)
+
+
 def rank_mult(values):
     """候選內百分位：前 30% ×1.5、後 30% ×0.5，缺值 ×1。"""
     p = pd.Series(values, dtype=float).rank(pct=True)
@@ -256,11 +283,14 @@ def main():
     dL = lookup(ddf)
     fS = lambda c, w: float(streak.at[w, c]) if c in streak.columns and w in streak.index else np.nan
     fR = lambda c, w: float(rma.at[w, c]) if c in rma.columns and w in rma.index else np.nan
+    comp = comp5_daily(ctx)
+    fC = lambda c, w: float(comp.at[w, c]) if c in comp.columns and w in comp.index else np.nan
     am_decay = lambda c, w, dm=1.0: dm * dL(c, w)
     variants = {"V6 原版": (ctx, None), "V6 + 營收 K": (ctx, kdf), "V6 + 衰減 + 營收 K": (ctx, kdf * ddf),
                 "舊V7原型（衰減＋K＋ADX）": (ctx7, kdf * ddf7), "舊V7原型＋股利 D": (ctx7, v7d),
                 "V7 64（SRc＋衰減 S45，複審主案）": (ctx, ("SR", fS, fR)), "STREAK＋衰減（備案）": (ctx, ("SR", fS, None)),
-                "只用營收加速（RMA，觀察）": (ctx, ("SRN", fR, None))}
+                "只用營收加速（RMA，觀察）": (ctx, ("SRN", fR, None)),
+                "RMA×COMP5（觀察）": (ctx, ("SRN", fC, fR))}
 
     # 1. 本週已發布計畫，逐檔套用係數的近似權重
     sig = json.load(open("output/latest_signals.json", encoding="utf-8"))
@@ -331,6 +361,8 @@ def main():
              f"參數 {SR_FIXED} 固定）。{LIVE_START}～{SR_FIXED} 已用於研究選參，只當參考，真正樣本外自 {SR_FIXED} 起",
              f"- 只用營收加速（觀察）：只用 RMA3_6 前 30% ×{SR_HI}、後 30% ×{SR_LO}（進場鎖定），不含 STREAK 與衰減；"
              f"看過 2009～2026 結果後才挑出（事後挑選），真正樣本外自 {RMA_FIXED} 起",
+             f"- RMA×COMP5（觀察，2/2 複審參考）：RMA3_6 與 COMP5（C90、PREIPO 長、L375−、F500−、SKEW60− 全市場百分位平均）"
+             f"各自前 30% ×{SR_HI}、後 30% ×{SR_LO}，相乘截在 {KD_CLIP[0]}～{KD_CLIP[1]}（進場鎖定），無衰減；成分 12-21 選出，真正樣本外自 {RMA_FIXED} 起",
              "每週六排程自動更新（research_notes/shadow_revenue.py）。", "",
              f"## 同引擎比較（週五調倉，資料至 {res['V6 原版']['last']}）", "",
              f"| 版本 | 實盤起點 {LIVE_START} 起 | 參數固定 {FIXED} 起 | 主案固定 {SR_FIXED} 起 | 營收加速登記 {RMA_FIXED} 起 | 2015 起年化 | MDD |", "|---|---|---|---|---|---|---|"]
