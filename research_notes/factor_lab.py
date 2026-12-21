@@ -191,14 +191,18 @@ class Lab:
             def go(w):
                 out = work / f'o{w}.csv'
                 r = subprocess.run([self.exe, str(work), 'sweep', str(work / 'p.csv'), '1', str(out)], capture_output=True,
-                                   env={**os.environ, 'RB_WEEKDAY': str(w), 'RB_PERM_WITHIN': '1' if within else '0'})
+                                   env={**os.environ, 'RB_WEEKDAY': str(w), 'RB_PERM_WITHIN': '1' if within else '0',
+                                        **({'RB_LOG_UNRESOLVED': str(self.dir / 'unresolved.txt')} if self.full else {})})
                 if r.returncode:
                     raise RuntimeError(r.stderr.decode('utf-8', 'replace')[-800:])
                 days = pd.to_datetime((work / f'o{w}.dates.txt').read_text().split())
                 nav = np.fromfile(work / f'o{w}.nav.f64').reshape(len(rows), -1)
-                if np.isnan(nav).any():
+                bad = [n for n, x in zip(names, np.isnan(nav).any(axis=1)) if x]
+                # 全時期模式：安慰劑組偶有模擬失敗（2015 前資料缺口），略過並計數；主要組別失敗仍中止
+                if bad and (not self.full or any(not (n[0] == 'p' and n[1:].isdigit()) for n in bad)):
                     raise RuntimeError('有模擬失敗的組別：' + out.read_text(encoding='utf-8')[-400:])
-                return w, pd.DataFrame(nav.T, index=days, columns=names)
+                keep = [i for i, n in enumerate(names) if n not in bad]
+                return w, pd.DataFrame(nav[keep].T, index=days, columns=[names[i] for i in keep])
             with ThreadPoolExecutor(self.workers) as ex:
                 return dict(ex.map(go, range(1, 6)))
         finally:
@@ -240,15 +244,19 @@ class Lab:
         mean = lambda n, base='V6': self._delta(res, n, base)[0].cagr.mean()
         near = {k: self._delta(self._sweep(prep(f), [_row('主')]), '主')[0].cagr.mean() for k, f in neighbors.items()}
         near.update({'80/20': mean('80/20'), '×1.3/×0.7': mean('×1.3')})
-        pl = np.array([mean(f'p{i}') for i in range(1, PLACEBO + 1)])
-        pl2 = np.array([self._delta(res2, f'p{i}')[0].cagr.mean() for i in range(1, PLACEBO + 1)])
+        ok1 = [i for i in range(1, PLACEBO + 1) if all(f'p{i}' in res[w] for w in res)]
+        ok2 = [i for i in range(1, PLACEBO + 1) if all(f'p{i}' in res2[w] for w in res2)]
+        if len(ok1) < PLACEBO or len(ok2) < PLACEBO:
+            print(f'  安慰劑有效組數：每週打亂 {len(ok1)}／打亂代號 {len(ok2)}（共 {PLACEBO}）')
+        pl = np.array([mean(f'p{i}') for i in ok1])
+        pl2 = np.array([self._delta(res2, f'p{i}')[0].cagr.mean() for i in ok2])
         m = d.mean()
         years = {y: m[f'y{y}'] for y in YEARS}
         tgt = self.panel['target'].to_numpy()
         out = dict(name=name, cagr=a.cagr.mean(), mdd=a.mdd.mean(), d_cagr=m.cagr, d_mdd=m.mdd, days_won=int((d.cagr > 0).sum()),
                    s1=m.s1, s2=m.s2, ex2020=m.ex2020, years_won=sum(v > 0 for y, v in years.items() if y >= 2015), reverse=mean('反向'),
-                   near=near, cost=mean('成本', 'V6成本'), p=(np.sum(pl >= m.cagr) + 1) / (PLACEBO + 1),
-                   p_code=(np.sum(pl2 >= m.cagr) + 1) / (PLACEBO + 1), placebo95=float(np.quantile(pl, .95)),
+                   near=near, cost=mean('成本', 'V6成本'), p=(np.sum(pl >= m.cagr) + 1) / (len(pl) + 1),
+                   p_code=(np.sum(pl2 >= m.cagr) + 1) / (len(pl2) + 1), placebo95=float(np.quantile(pl, .95)),
                    placebo95_code=float(np.quantile(pl2, .95)), coverage=float(np.isfinite(values[tgt]).mean()), years=years)
         out['checks'] = {
             '1 年化 ≥+1.5 且至少 4 個調倉日贏': out['d_cagr'] >= 1.5 and out['days_won'] >= 4,
