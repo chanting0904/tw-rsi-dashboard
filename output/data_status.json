@@ -1,63 +1,63 @@
 {
- "through": "2026-12-18",
+ "through": "2026-12-21",
  "historical_through": "2026-10-22",
- "checked_at": "2026-12-21T08:59:05.374870+08:00",
+ "checked_at": "2026-12-22T04:33:42.026075+08:00",
  "sources": [
   {
-   "name": "2026-12-18:TWSE",
+   "name": "2026-12-21:TWSE",
    "source": "https://www.twse.com.tw/exchangeReport/MI_INDEX",
-   "sha256": "5621617934ec9277feb6bf360010e335ce3aebc5ba4109258786f2fdc5d688bf"
+   "sha256": "660a1df7a681e33d5ac1aaf67fb906d1e2e3c5ab151de0296bffdbe31b6d1928"
   },
   {
-   "name": "2026-12-18:TPEx",
+   "name": "2026-12-21:TPEx",
    "source": "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes",
-   "sha256": "cd134954423fa8777e13311f2fa0db8c7a8c4bf9b7b37cb7db7201063aeae6e2"
+   "sha256": "b7bc1f564202e8b5c7390a6c8b65427042e4a9b0b637b5912c252555bff442db"
   },
   {
    "name": "ex:TWSE",
    "source": "https://www.twse.com.tw/exchangeReport/TWT49U",
-   "sha256": "0f51e44916376bf56548f5409908dde9ec5fb0fb0fbbfc40d5c0d2cc8667bfe1"
+   "sha256": "c60f12650d026ab9c9f6d1b5ccac68611668de7f54597046680eb94af54ce152"
   },
   {
    "name": "reduction:TWSE",
    "source": "https://www.twse.com.tw/exchangeReport/TWTAUU",
-   "sha256": "541ee889ece2ee84dda019fa810db2d884a8ae4cbfe41107225d5f81aed5a8ae"
+   "sha256": "3696d7e1d74b86b9ad9c59f2063b9adfb6683a06ae826b62c80c699df2384333"
   },
   {
    "name": "ex:TPEx",
    "source": "https://www.tpex.org.tw/www/zh-tw/bulletin/exDailyQ",
-   "sha256": "f41866a6422b933a18c9c12aa2a50a9261a7a1b97fa0aca04d7192cf04dbb94f"
+   "sha256": "80cd3c1f26ad705cb5dc4d351f2563c6cb1ce5575b9d9fc891ccc325e2290103"
   },
   {
    "name": "reduction:TPEx",
    "source": "https://www.tpex.org.tw/www/zh-tw/bulletin/revivt",
-   "sha256": "35ba4fe427d0ef1a5aeaa35337cde3e109efebf856c663e216cf65b074967c70"
+   "sha256": "36166e807d048380699f3516e4b8c836ba60a8beac304971ff7cc96ec0e91fd1"
   },
   {
    "name": "parvalue:TWSE",
    "source": "https://www.twse.com.tw/exchangeReport/TWTB8U",
-   "sha256": "802e82f0dac3fec5a71637a977a08c7a71552c93de65919d272d460002a3f6ea"
+   "sha256": "80daedaa562aed0553e489fc9343c477508af1646c4185e0bcfd676fbb8e91b2"
   },
   {
    "name": "ann:sii",
    "source": "https://mopsov.twse.com.tw/mops/web/ajax_t108sb27",
-   "sha256": "83febb38c196f04d7e58a1866adceae0aa1e927c89a3ccc9d1f77d9546f935d1"
+   "sha256": "b038edc546245aa802ccc0821ec2818c59e8c6371f23e1e8a4c1ef89e3671ded"
   },
   {
    "name": "ann:otc",
    "source": "https://mopsov.twse.com.tw/mops/web/ajax_t108sb27",
-   "sha256": "4653d5ecf676d7cab5f4a3064f8b03c9d4961a262d246fc22d90b1cd96d7a7ca"
+   "sha256": "362dfc48df135c332fa40a7611b3f8bd1077e8fe1817155aa73a33d37c47fcee"
   }
  ],
  "financial_period": "2026Q3",
  "companies": {
-  "status": "SKIPPED",
-  "reason": "HTTPSConnectionPool(host='www.tpex.org.tw', port=443): Read timed out. (read timeout=20)"
+  "status": "PASS",
+  "new_listings": 0
  },
  "status": "PASS",
- "latest_price_date": "2026-12-18",
+ "latest_price_date": "2026-12-21",
  "no_quote_days": [
   "2026-10-23"
  ],
- "market_rows": 1970
+ "market_rows": 1966
 }
