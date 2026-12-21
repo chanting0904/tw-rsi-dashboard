@@ -33,6 +33,12 @@ if os.path.exists(perf_path):
     with open(perf_path, encoding="utf-8") as f:
         perf = json.load(f)
 
+# 2009 年起延伸回測（研究版、靜態快照；research_notes/extended_backtest.py 產生，不影響正式回測）
+extended = {}
+if os.path.exists("extended_backtest_2009.json"):
+    with open("extended_backtest_2009.json", encoding="utf-8") as f:
+        extended = json.load(f)
+
 # 最近 5 週歷史（history/*.json 內嵌，供網頁切換）
 history = []
 if os.path.isdir("output/history"):
@@ -203,6 +209,7 @@ DATA = {
     "restricted_holdings": restricted_holdings,
     "history": history,
     "perf": perf,
+    "extended": extended,
 }
 
 # ---------- 4. 生成 HTML ----------
@@ -289,6 +296,7 @@ HTML = """<!DOCTYPE html>
   #monthly-returns-section h2{font-size:19px;letter-spacing:.6px;margin-bottom:8px;}
   #monthly-returns-section h2 .tag{background:#142032;border-color:#35455e;padding:5px 10px;}
   .monthly-scroll{overflow-x:auto;max-width:100%;padding:2px 2px 12px;scrollbar-color:#40536f #141d2d;scrollbar-width:thin;}
+  .ext-years{border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}.ext-years th,.ext-years td{padding:6px 9px;border-bottom:1px solid #2a3b55;text-align:right}.ext-years th:first-child{text-align:left;color:#9fb3cf;position:sticky;left:0;background:#142034}
   .monthly-returns{min-width:1100px;border-collapse:separate;border-spacing:7px 10px;table-layout:fixed;text-align:center;font-variant-numeric:tabular-nums;}
   .monthly-returns td,.monthly-returns th{text-align:center;border-bottom:0;padding:13px 3px;}
   .monthly-returns thead th{color:#8497b5;font-size:11px;font-weight:500;padding:8px 0;letter-spacing:.5px;}
@@ -487,6 +495,19 @@ __DASHBOARD_CSS__
     <div class="note" style="margin:0 0 12px">策略回測 · 點月份看最賺／最虧股票｜<span class="up">紅色賺錢</span>・<span class="down">綠色虧錢</span>｜手機可左右滑動</div>
     <div class="monthly-scroll" id="monthly-returns-table" tabindex="0" role="region" aria-label="可左右捲動的月報酬表"></div>
     <div class="note">每月報酬＝月底總資產 ÷ 上月底總資產 − 1；第一個月以回測起始本金計算。包含持股漲跌、股利權益與交易費用。最新月份只計算到標示日期，未有資料以「—」表示。全年報酬以複利計算，不是把每月相加。此為策略模擬，與個人帳戶損益可能不同。</div>
+  </section>
+
+  <section id="extended-section" hidden>
+    <h2>2009 年起延伸回測 <span class="tag">研究版・參考</span></h2>
+    <div class="note" style="margin:0 0 12px">同一套 <span id="ext-ver"></span> 規則把起點提前到 2009 年，看 2009～2026 是否連續有效。<b style="color:var(--warn)">正式回測、上方績效與每週持股仍以 2015 年起為準</b>，本區不影響任何持股。</div>
+    <div class="cards perf-cards">
+      <div class="card"><div class="k">CAGR（年化報酬）</div><div class="v" id="ext-cagr">—</div><div class="s" id="ext-period"></div></div>
+      <div class="card"><div class="k">最大回撤 MDD</div><div class="v down" id="ext-mdd">—</div><div class="s">每日資產估值</div></div>
+      <div class="card"><div class="k">2009～2014 年化</div><div class="v" id="ext-early">—</div><div class="s">正式回測之前的 6 年</div></div>
+    </div>
+    <div class="perf-plot"><div class="perf-chart-heading"><div><h3>模擬資產走勢（對數刻度）</h3><span id="ext-chart-note"></span></div></div><div id="ext-chart" class="chart"></div></div>
+    <div class="monthly-scroll" tabindex="0" role="region" aria-label="2009 年起各年報酬"><table id="ext-years" class="ext-years"></table></div>
+    <div class="note" id="ext-caveats"></div>
   </section>
 
   <footer>
@@ -941,6 +962,32 @@ renderSellNote();
 renderCharts();
 renderHist();
 HistoricalPerformance.init({perf:DATA.perf,onRange:renderMonthlyReturns});
+(function renderExtended(){try{
+  const E=DATA.extended||{};
+  if(!E.yearly||!E.yearly.length)return;
+  const pct=v=>(v>0?'+':'')+Number(v).toFixed(1)+'%';
+  const cls=v=>v>0?'up':(v<0?'down':'');
+  $("extended-section").hidden=false;
+  $("ext-ver").textContent=E.strategy_version||'V6';
+  $("ext-cagr").textContent=Number(E.cagr).toFixed(2)+'%';
+  $("ext-mdd").textContent=Number(E.mdd).toFixed(2)+'%';
+  $("ext-early").textContent=Number(E.cagr_2009_2014).toFixed(2)+'%';
+  $("ext-period").textContent=E.start+' ～ '+E.end;
+  $("ext-chart-note").textContent='初始本金 '+M(E.start_capital)+' → '+M(E.final_nav)+'｜資料快照至 '+E.end;
+  const head='<tr><th>年度</th>'+E.yearly.map(y=>'<th>'+y.year+'</th>').join('')+'</tr>';
+  const ret='<tr><th>年報酬</th>'+E.yearly.map(y=>'<td class="'+cls(y.ret)+'">'+pct(y.ret)+'</td>').join('')+'</tr>';
+  const dd='<tr><th>年內回撤</th>'+E.yearly.map(y=>'<td class="down">'+Number(y.mdd).toFixed(1)+'%</td>').join('')+'</tr>';
+  $("ext-years").innerHTML=head+ret+dd;
+  $("ext-caveats").innerHTML=(E.caveats||[]).map(t=>'・'+t.replace(/[<>&]/g,'')).join('<br>');
+  if(typeof echarts==='undefined')return;
+  const chart=echarts.init($("ext-chart"));
+  chart.setOption({grid:{left:58,right:16,top:18,bottom:34},tooltip:{trigger:'axis',valueFormatter:v=>M(v)},
+    xAxis:{type:'time',axisLabel:{color:'#9fb3cf'}},
+    yAxis:{type:'log',axisLabel:{color:'#9fb3cf',formatter:v=>v>=1e6?(v/1e6)+'M':(v>=1e3?(v/1e3)+'K':v)},splitLine:{lineStyle:{color:'#2a3b55'}}},
+    series:[{type:'line',showSymbol:false,data:E.nav,lineStyle:{width:2,color:'#8fc4ff'},
+      markArea:{silent:true,itemStyle:{color:'rgba(255,192,121,.07)'},data:[[{xAxis:E.start},{xAxis:'2014-12-31'}]]}}]});
+  addEventListener('resize',()=>chart.resize());
+}catch(error){console.error('延伸回測區塊顯示失敗',error);}})();
 ORDER_PLANNER_UI=initOrderPlanner({data:DATA,money:M,getCapital:()=>WEEKLY_CAPITAL_UI?.getCapital()||USER_CAPITAL,onHoldings:()=>WEEKLY_CAPITAL_UI?.recalculate(),getTargets:()=>{const targets=WEEKLY_CAPITAL_UI?.getTargets();if(!targets)throw Error('請先完成上方兩週總資金計算，再核對實際持股。');return targets;}});
 WEEKLY_CAPITAL_UI=initWeeklyCapital({data:DATA,money:M,isReady:()=>weeklyCapitalReady(DATA,taipeiDate(),publicWeeklyStatus),onChange:()=>{if(ORDER_PLANNER_UI)ORDER_PLANNER_UI.render();},getActual:useSaved=>ORDER_PLANNER_UI?.getActual(useSaved)||null});
 const deliveryCheck=DATA.share_delivery_check||{};
