@@ -9,6 +9,7 @@
   P = lab.panel                                  # close/open/high/low/adjusted/amount/target/rank/industry
   Y = lab.monthly(月頻寬表)                       # 依營收可用日對齊成日頻（index=PeriodIndex 月）
   r = lab.test('名稱', 主因子, {'鄰近A': 因子A, '鄰近B': 因子B})   # 因子越大越加碼
+  lab.correlations(因子)                         # 與 RMA3_6、COMP5 成分的候選內等級相關（test() 也會印）
 因子只要用「當天收盤以前」的資料算，test() 會自己 shift(1)，不要再自行 shift。
 """
 import json
@@ -232,8 +233,56 @@ class Lab:
         b = pd.DataFrame({w: self._metric(self.base[w][base]) for w in res}).T
         return a - b, a
 
+    def references(self):
+        """現有候選因子（皆已 shift(1)，越大越加碼）：RMA3_6 與 COMP5 五成分（定義同 12-21 研究）。"""
+        if getattr(self, '_refs', None) is not None:
+            return self._refs
+        P, idx, codes = self.panel, self.index, self.codes
+        sh = lambda x: x.reindex(index=idx, columns=codes).astype(float).replace([np.inf, -np.inf], np.nan).shift(1)
+        refs = {}
+        p = self.dir / 'v7_rma.f64'
+        if p.exists():
+            refs['RMA3_6'] = pd.DataFrame(np.fromfile(p).reshape(len(idx), len(codes)), index=idx, columns=codes)
+        adj = P['adjusted']; f = adj / P['close']; ah, al = P['high'] * f, P['low'] * f
+        up = (al > ah.shift(1)).astype(float).where(ah.shift(1).notna() & al.notna())
+        dn = (ah < al.shift(1)).astype(float).where(al.shift(1).notna() & ah.notna())
+        refs['C90'] = sh((up - dn).rolling(90, min_periods=72).sum())
+        try:
+            info = pd.read_feather(ROOT / 'local_db' / 'basic_info.feather').drop_duplicates('stock_id')
+            info.index = info.stock_id.astype(str)
+            td = lambda k: pd.to_datetime(info[k], errors='coerce')
+            pre = ((td('上市日期').fillna(td('上櫃日期')) - td('成立日期')).dt.days / 365.25).reindex(codes)
+            refs['PREIPO'] = pd.DataFrame(np.tile(pre.to_numpy(), (len(idx), 1)), index=idx, columns=codes)
+        except Exception:
+            pass
+        r = np.log(adj).diff()
+        beat = r.gt(r.mean(axis=1), axis=0).astype(float).where(r.notna())
+        refs['L375−'] = sh(-beat.rolling(375, min_periods=300).mean())
+        refs['F500−'] = sh(-P['target'].astype(float).shift(20).rolling(500, min_periods=400).mean())
+        refs['SKEW60−'] = sh(-r.rolling(60, min_periods=48).skew())
+        self._refs = refs
+        return refs
+
+    def correlations(self, factor, step=5):
+        """新因子（test 同樣 shift(1)）與現有候選因子在 targetA 候選內的平均截面等級相關（每 step 個交易日取一天）。
+        只供排序與標註「預期重疊」，不作過關依據。"""
+        x = factor.reindex(index=self.index, columns=self.codes).astype(float).replace([np.inf, -np.inf], np.nan).shift(1).to_numpy()
+        tgt = self.panel['target'].to_numpy()
+        out = {}
+        for k, ref in self.references().items():
+            y = ref.to_numpy(); cs = []
+            for i in range(0, len(self.index), step):
+                m = tgt[i] & np.isfinite(x[i]) & np.isfinite(y[i])
+                if m.sum() >= 20:
+                    a = pd.Series(x[i][m]).rank().to_numpy(); b = pd.Series(y[i][m]).rank().to_numpy()
+                    if a.std() > 0 and b.std() > 0:
+                        cs.append(np.corrcoef(a, b)[0, 1])
+            out[k] = float(np.mean(cs)) if cs else float('nan')
+        return out
+
     def test(self, name, factor, neighbors, verbose=True):
         """主因子跑全部檢查，鄰近值只看方向。回傳 dict，並印出八項判定。"""
+        corr = self.correlations(factor)
         prep = lambda f: f.reindex(index=self.index, columns=self.codes).astype(float).replace([np.inf, -np.inf], np.nan).shift(1).to_numpy()
         rows = [_row('主'), _row('反向', hi=.5, lo=1.5), _row('80/20', top=.8, bot=.2), _row('×1.3', hi=1.3, lo=.7), _row('成本', slip=COST)]
         fake = [_row(f'p{i}', seed=i) for i in range(1, PLACEBO + 1)]
@@ -273,6 +322,8 @@ class Lab:
             out['checks']['9 全時期：2009～2014 段為正'] = out['s0'] > 0
             out['checks']['10 全時期：17 年中至少 11 年贏'] = out['years_won_full'] >= 11
         out['passed'] = all(out['checks'].values())
+        out['corr'] = corr
+        out['overlap'] = [k for k, v in corr.items() if abs(v) >= .5]
         if verbose:
             f = lambda x: f'{x:+.2f}'
             print(f"\n[{name}] 年化 {out['cagr']:.1f}（{f(out['d_cagr'])}，{out['days_won']}/5 日贏）MDD {out['mdd']:.1f}（{f(out['d_mdd'])}）"
@@ -282,6 +333,8 @@ class Lab:
             print('  分年 ' + ' '.join(f'{y}:{v:+.0f}' for y, v in years.items()))
             if self.full:
                 print(f"  全時期 2009～2014 {f(out['s0'])}，贏 {out['years_won_full']}/17 年")
+            print('  候選內相關 ' + '、'.join(f'{k} {v:+.2f}' for k, v in corr.items())
+                  + ('（預期重疊：' + '、'.join(out['overlap']) + '）' if out['overlap'] else ''))
             bad = [k for k, v in out['checks'].items() if not v]
             print('  → 第一關' + ('通過' if out['passed'] else '未過：' + '；'.join(bad)), flush=True)
         return out
