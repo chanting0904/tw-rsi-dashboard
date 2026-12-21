@@ -1,6 +1,8 @@
 """新因子第一關測試工具（規則見 research_notes/三關研究規則.md）。
 
   python research_notes/factor_lab.py prepare <資料夾>     匯出資料，2026-01-01 起全部切掉（約 1 分鐘）
+  python research_notes/factor_lab.py prepare-full <資料夾> 全時期版：自 2009-01-01 起（需本機 local_db/pre_ifrs_financials.csv、
+                                                          pre2013_revenue.csv，見 pre_ifrs_financials.py／pre2013_revenue.py）
 之後在暫存腳本使用：
   import sys; sys.path.insert(0, 'research_notes'); import factor_lab as L
   lab = L.Lab(r'<資料夾>')                       # 需要 cargo；RB_EXE 可指定已編譯的執行檔
@@ -35,11 +37,47 @@ def _row(name, v7=1, top=.7, bot=.3, hi=1.5, lo=.5, slip=0, seed=0):
     return f'{name},15,20,5,10,2.5,1.0,0.5,0.05,0.90,0.95,0.925,{slip},0,{v7},{top},{bot},{hi},{lo},45,1.0,{seed}'
 
 
-def prepare(out):
+def _full_period(out):
+    """全時期：回測起點 2009-01-01；注入 IFRS 前股本／ROE 與 2007～2012 月營收（只在本次程序內，正式資料不動）。"""
+    import v5_engine.config as C
+    import v5_engine.market_store as MS
+    import shadow_revenue as SH
+    d = C.StrategyConfig.__init__.__defaults__
+    C.StrategyConfig.__init__.__defaults__ = tuple('2009-01-01' if x == '2015-01-01' else x for x in d)
+    db = out / 'revenue_full.sqlite3'
+    shutil.copy(ROOT / 'local_db' / 'monthly_revenue.sqlite3', db)
+    con = sqlite3.connect(db)
+    old = pd.read_csv(ROOT / 'local_db' / 'pre2013_revenue.csv', dtype={'code': str})
+    con.executemany('INSERT OR IGNORE INTO revenue VALUES (?,?,?,?,?,?,?,?,?)',
+                    [(r.ym, r.code, r.market, r.name, None if pd.isna(r.revenue) else int(r.revenue),
+                      None if pd.isna(r.last_year) else int(r.last_year), r.available, 'backfill', 'pre2013')
+                     for r in old.itertuples()])
+    con.commit(); con.close()
+    SH.DB = db
+    pre = pd.read_csv(ROOT / 'local_db' / 'pre_ifrs_financials.csv', dtype={'code': str}, parse_dates=['available'])
+    orig = MS.MarketStore.financial
+
+    def fin(self, name):
+        f = orig(self, name)
+        if name not in ('financial_statement:股本', 'fundamental_features:ROE稅後'):
+            return f
+        col = 'capital' if '股本' in name else 'roe'
+        p = pre.dropna(subset=[col]).pivot_table(index='available', columns='code', values=col, aggfunc='last')
+        s = self.base('price:收盤價').index
+        p.index = pd.DatetimeIndex([s[min(s.searchsorted(x), len(s) - 1)] for x in p.index], name='date')
+        p = p.groupby(level=0).last()
+        p = p[p.index < f.index[0]]
+        return pd.concat([p, f]).groupby(level=0).last().ffill()
+    MS.MarketStore.financial = fin
+    return db
+
+
+def prepare(out, full=False):
     out = Path(out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     os.chdir(ROOT)
-    sys.path[:0] = [str(ROOT / 'research_notes' / 'rust_backtest'), str(ROOT)]
+    sys.path[:0] = [str(ROOT / 'research_notes' / 'rust_backtest'), str(ROOT / 'research_notes'), str(ROOT)]
+    rev_db = _full_period(out) if full else 'local_db/monthly_revenue.sqlite3'
     import export_data as X
     import v5_engine.market as M
     import v5_engine.simulation as S
@@ -91,7 +129,7 @@ def prepare(out):
     info = pd.read_feather('local_db/basic_info.feather').drop_duplicates('stock_id')
     panel['industry'] = info.set_index(info.stock_id.astype(str))['產業類別'].reindex(codes)
     pd.to_pickle(panel, out / 'panel.pkl')
-    con = sqlite3.connect('local_db/monthly_revenue.sqlite3')
+    con = sqlite3.connect(rev_db)
     rev = pd.read_sql('SELECT ym, code, revenue, available FROM revenue WHERE available <= ?', con, params=[END.strftime('%Y-%m-%d')])
     con.close()
     rev.to_pickle(out / 'revenue.pkl')
@@ -103,6 +141,9 @@ class Lab:
         self.dir, self.workers = Path(folder).resolve(), workers
         self.panel = pd.read_pickle(self.dir / 'panel.pkl')
         self.index, self.codes = self.panel['close'].index, list(self.panel['close'].columns)
+        self.full = (self.dir / 'revenue_full.sqlite3').exists()   # prepare-full 才有
+        global YEARS
+        YEARS = range(2009 if self.full else 2015, 2026)
         assert self.index[-1] <= END, '資料含 2026 年以後，違反第一關規則'
         r = pd.read_pickle(self.dir / 'revenue.pkl')
         r['ym'] = pd.PeriodIndex(r.ym, freq='M')
@@ -116,7 +157,7 @@ class Lab:
         for w in base:
             assert np.allclose(base[w]['V6'], base[w]['V7空'], rtol=0, atol=1e-6), '空因子必須等於 V6'
         m = pd.DataFrame({w: self._metric(base[w]['V6']) for w in base}).T
-        print('V6 基準 2015～2025 五日平均：年化 %.2f MDD %.2f' % (m.cagr.mean(), m.mdd.mean()))
+        print('V6 基準 2015～2025 五日平均：年化 %.2f MDD %.2f' % (m.cagr.mean(), m.mdd.mean()) + ('；2009～2014 %.2f' % m.s0.mean() if self.full else ''))
 
     def _build(self):
         target = Path(tempfile.gettempdir()) / 'rb_target'
@@ -174,8 +215,11 @@ class Lab:
             return ((full[m[-1] + 1] / full[m[0]]) ** (365.25 / (days[m[-1]] - start).days) - 1) * 100
         out = dict(cagr=cagr(2015, 2025), mdd=(full / np.maximum.accumulate(full) - 1).min() * 100,
                    s1=cagr(2015, 2020), s2=cagr(2021, 2025))
+        if days[0].year < 2015:   # 全時期模式（回測自 2009 起）
+            out['s0'] = cagr(2009, 2014)
         logs = {y: np.log(full[np.where(days.year == y)[0][-1] + 1] / full[np.where(days.year == y)[0][0]]) for y in YEARS}
-        out['ex2020'] = (np.exp(sum(v for y, v in logs.items() if y != 2020) / (len(logs) - 1)) - 1) * 100
+        core = {y: v for y, v in logs.items() if y >= 2015}
+        out['ex2020'] = (np.exp(sum(v for y, v in core.items() if y != 2020) / (len(core) - 1)) - 1) * 100
         out.update({f'y{y}': (np.exp(v) - 1) * 100 for y, v in logs.items()})
         return out
 
@@ -202,7 +246,7 @@ class Lab:
         years = {y: m[f'y{y}'] for y in YEARS}
         tgt = self.panel['target'].to_numpy()
         out = dict(name=name, cagr=a.cagr.mean(), mdd=a.mdd.mean(), d_cagr=m.cagr, d_mdd=m.mdd, days_won=int((d.cagr > 0).sum()),
-                   s1=m.s1, s2=m.s2, ex2020=m.ex2020, years_won=sum(v > 0 for v in years.values()), reverse=mean('反向'),
+                   s1=m.s1, s2=m.s2, ex2020=m.ex2020, years_won=sum(v > 0 for y, v in years.items() if y >= 2015), reverse=mean('反向'),
                    near=near, cost=mean('成本', 'V6成本'), p=(np.sum(pl >= m.cagr) + 1) / (PLACEBO + 1),
                    p_code=(np.sum(pl2 >= m.cagr) + 1) / (PLACEBO + 1), placebo95=float(np.quantile(pl, .95)),
                    placebo95_code=float(np.quantile(pl2, .95)), coverage=float(np.isfinite(values[tgt]).mean()), years=years)
@@ -215,6 +259,11 @@ class Lab:
             '6 扣 2020 仍正且 ≥7 年贏': out['ex2020'] > 0 and out['years_won'] >= 7,
             '7 回撤不深超過 1 點': out['d_mdd'] >= -1.,
             '8 每邊多 0.3% 成本仍正': out['cost'] > 0}
+        if self.full:
+            out['s0'] = m.s0
+            out['years_won_full'] = sum(v > 0 for v in years.values())
+            out['checks']['9 全時期：2009～2014 段為正'] = out['s0'] > 0
+            out['checks']['10 全時期：17 年中至少 11 年贏'] = out['years_won_full'] >= 11
         out['passed'] = all(out['checks'].values())
         if verbose:
             f = lambda x: f'{x:+.2f}'
@@ -223,13 +272,15 @@ class Lab:
                   f" 成本 {f(out['cost'])} 每週打亂 p={out['p']:.3f}（95% {f(out['placebo95'])}）打亂代號 p={out['p_code']:.3f}（95% {f(out['placebo95_code'])}）有值 {out['coverage']:.0%}")
             print('  鄰近 ' + '、'.join(f'{k} {f(v)}' for k, v in near.items()))
             print('  分年 ' + ' '.join(f'{y}:{v:+.0f}' for y, v in years.items()))
+            if self.full:
+                print(f"  全時期 2009～2014 {f(out['s0'])}，贏 {out['years_won_full']}/17 年")
             bad = [k for k, v in out['checks'].items() if not v]
             print('  → 第一關' + ('通過' if out['passed'] else '未過：' + '；'.join(bad)), flush=True)
         return out
 
 
 if __name__ == '__main__':
-    if len(sys.argv) == 3 and sys.argv[1] == 'prepare':
-        prepare(sys.argv[2])
+    if len(sys.argv) == 3 and sys.argv[1] in ('prepare', 'prepare-full'):
+        prepare(sys.argv[2], full=sys.argv[1] == 'prepare-full')
     else:
         raise SystemExit(__doc__)
