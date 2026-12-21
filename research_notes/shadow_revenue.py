@@ -11,6 +11,8 @@ SRc＋衰減（2026-12-13 加入，2027-02 複審主案，參數 2026-12-12 固�
   STREAK（截 ±24）與 RMA3_6＝log(近 3 月平均營收÷近 6 月平均) 各自百分位前 30% ×1.5、後 30% ×0.5，兩者相乘截 0.5～1.5，
   進場鎖定；再乘衰減。STREAK＋衰減為備案（只用 STREAK）。兩者都不含股利 D。2026-10-02～12-11 已用於研究選參，
   只當參考；真正樣本外自 2026-12-12 起。
+只用營收加速（2026-12-21 加入，觀察用）：只用 RMA3_6 前 30% ×1.5、後 30% ×0.5（進場鎖定），不含 STREAK 與衰減。
+  看過 2009～2026 全時期結果後才挑出，屬事後挑選，真正樣本外自 2026-12-21 起。
 每週排程執行一次：
   1. 本週已發布計畫：逐檔記下營收年增、訊號天數、K 與衰減係數，及套用後的近似權重
   2. 同一套引擎跑 V6 原版、V6+K、V6+衰減+K、V7、V7+D（週五調倉）：實盤起點 2026-10-02 與參數固定日 2026-11-23
@@ -36,7 +38,7 @@ HERE = Path(__file__).resolve().parent
 LOG = HERE / "shadow_revenue.jsonl"
 REPORT = HERE / "shadow_revenue.md"
 DB = ROOT / "local_db" / "monthly_revenue.sqlite3"
-LIVE_START, FIXED, SR_FIXED = "2026-10-02", "2026-11-23", "2026-12-12"
+LIVE_START, FIXED, SR_FIXED, RMA_FIXED = "2026-10-02", "2026-11-23", "2026-12-12", "2026-12-21"
 HI, HI_X, LO, LO_X = 0.3, 1.5, 0.0, 0.5
 AGE_S, AGE_M = 45, 0.1
 ADX_N, ADX_TH, ADX_MA = 14, 25, 20
@@ -257,7 +259,8 @@ def main():
     am_decay = lambda c, w, dm=1.0: dm * dL(c, w)
     variants = {"V6 原版": (ctx, None), "V6 + 營收 K": (ctx, kdf), "V6 + 衰減 + 營收 K": (ctx, kdf * ddf),
                 "舊V7原型（衰減＋K＋ADX）": (ctx7, kdf * ddf7), "舊V7原型＋股利 D": (ctx7, v7d),
-                "V7 64（SRc＋衰減 S45，複審主案）": (ctx, ("SR", fS, fR)), "STREAK＋衰減（備案）": (ctx, ("SR", fS, None))}
+                "V7 64（SRc＋衰減 S45，複審主案）": (ctx, ("SR", fS, fR)), "STREAK＋衰減（備案）": (ctx, ("SR", fS, None)),
+                "只用營收加速（RMA，觀察）": (ctx, ("SRN", fR, None))}
 
     # 1. 本週已發布計畫，逐檔套用係數的近似權重
     sig = json.load(open("output/latest_signals.json", encoding="utf-8"))
@@ -292,6 +295,8 @@ def main():
             E._AM = lambda c, w, dm=1.0: 1.0
         elif isinstance(df, tuple) and df[0] == "SR":
             E._AM, E._LM = am_decay, sr_locker(df[1], df[2])
+        elif isinstance(df, tuple) and df[0] == "SRN":
+            E._AM, E._LM = (lambda c, w, dm=1.0: dm), sr_locker(df[1], df[2])
         elif isinstance(df, tuple):
             E._AM, E._LM = df
         else:
@@ -299,14 +304,14 @@ def main():
             E._AM = lambda c, w, dm=1.0, f=f: f(c, w)
         r = SIM.run_reference(vctx, 5, "close", record=False)
         nav = r["nav"].set_index("date")["nav"] if "date" in r["nav"].columns else r["nav"]["nav"]
-        res[name] = dict(live=segment(nav, LIVE_START), fixed=segment(nav, FIXED), sr=segment(nav, SR_FIXED), cagr=r["cagr"], mdd=r["mdd"],
+        res[name] = dict(live=segment(nav, LIVE_START), fixed=segment(nav, FIXED), sr=segment(nav, SR_FIXED), rma=segment(nav, RMA_FIXED), cagr=r["cagr"], mdd=r["mdd"],
                          last=str(pd.Timestamp(nav.index[-1]).date()), holdings=holdings_of(r))
     E._AM = lambda c, w, dm=1.0: 1.0
     E._LM = lambda c, w, wr=None: 1.0
 
     snap = dict(rebalance_date=sig["rebalance_date"], strategy_version=sig["strategy_version"],
                 data_through=res["V6 原版"]["last"], holdings=rows,
-                model={n: dict(live=v["live"], fixed=v["fixed"], sr=v["sr"],
+                model={n: dict(live=v["live"], fixed=v["fixed"], sr=v["sr"], rma=v["rma"],
                                holdings={c: round(w, 5) for c, w in v["holdings"].items()}) for n, v in res.items()})
     old = [json.loads(l) for l in LOG.read_text(encoding="utf-8").splitlines()] if LOG.exists() else []
     old = [o for o in old if o["rebalance_date"] != snap["rebalance_date"]] + [snap]
@@ -324,11 +329,13 @@ def main():
              f"- V7 64（原稱 V7 67，V6.0.24 漲跌停修正後重算）＝SRc＋衰減 S45（2027-02 複審主案；名稱後的數字＝2015～2026-10-02 週五 run_reference 年化 64.25%）：候選內月營收連續成長月數 STREAK 與 RMA3_6 各自前 30% ×{SR_HI}、後 30% ×{SR_LO}，"
              f"相乘截在 {KD_CLIP[0]}～{KD_CLIP[1]}（進場鎖定），再乘衰減，不含股利 D；STREAK＋衰減為備案（2026-12-13 加入，"
              f"參數 {SR_FIXED} 固定）。{LIVE_START}～{SR_FIXED} 已用於研究選參，只當參考，真正樣本外自 {SR_FIXED} 起",
+             f"- 只用營收加速（觀察）：只用 RMA3_6 前 30% ×{SR_HI}、後 30% ×{SR_LO}（進場鎖定），不含 STREAK 與衰減；"
+             f"看過 2009～2026 結果後才挑出（事後挑選），真正樣本外自 {RMA_FIXED} 起",
              "每週六排程自動更新（research_notes/shadow_revenue.py）。", "",
              f"## 同引擎比較（週五調倉，資料至 {res['V6 原版']['last']}）", "",
-             f"| 版本 | 實盤起點 {LIVE_START} 起 | 參數固定 {FIXED} 起 | 主案固定 {SR_FIXED} 起 | 2015 起年化 | MDD |", "|---|---|---|---|---|---|"]
+             f"| 版本 | 實盤起點 {LIVE_START} 起 | 參數固定 {FIXED} 起 | 主案固定 {SR_FIXED} 起 | 營收加速登記 {RMA_FIXED} 起 | 2015 起年化 | MDD |", "|---|---|---|---|---|---|---|"]
     for n, v in res.items():
-        lines.append(f"| {n} | {pct(v['live'])} | {pct(v['fixed'])} | {pct(v['sr'])} | {v['cagr'] * 100:.2f}% | {v['mdd'] * 100:.2f}% |")
+        lines.append(f"| {n} | {pct(v['live'])} | {pct(v['fixed'])} | {pct(v['sr'])} | {pct(v['rma'])} | {v['cagr'] * 100:.2f}% | {v['mdd'] * 100:.2f}% |")
     lines += ["", f"## 本週已發布計畫（調倉日 {sig['rebalance_date']}）逐檔套用係數的近似權重", "",
               "| 代號 | 名次 | 正式權重 | 近 3 月營收年增 | 訊號天數 | K | 衰減 | 股利 D | 只加營收 | 衰減＋營收 | 衰減＋K×D | ADX 出場 |",
               "|---|---|---|---|---|---|---|---|---|---|---|---|"]
