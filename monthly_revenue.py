@@ -98,11 +98,12 @@ def fetch(market, y, m, session, pause=0.0):
         for attempt in range(4):
             try:
                 r = session.get(url, timeout=60)
-                break
+                if r.status_code < 500 or attempt == 3:
+                    break
             except requests.RequestException:
                 if attempt == 3:
                     raise
-                time.sleep(10 * (attempt + 1))
+            time.sleep(10 * (attempt + 1))   # 連線錯誤或官方 5xx（如 502）都等一下重試
         if r.status_code == 404:
             continue
         r.raise_for_status()
