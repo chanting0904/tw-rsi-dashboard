@@ -40,7 +40,8 @@ def tpex(d):
         t = (get(f'https://www.tpex.org.tw/www/zh-tw/insti/sitcStat?type=Daily&date={d:%Y/%m/%d}&searchType={k}&response=json').get('tables') or [{}])[0]
         if t.get('data') and t.get('date') != f'{d.year - 1911}/{d:%m/%d}':
             raise RuntimeError(f"日期不符 {d} {t.get('date')}")
-        out += [(x[1].strip(), num(x[5]) * 1000) for x in t.get('data') or []]
+        # 2012-04-10 等日買賣超欄空白，用買進－賣出補
+        out += [(x[1].strip(), (num(x[5]) if str(x[5]).strip() else num(x[3]) - num(x[4])) * 1000) for x in t.get('data') or []]
         time.sleep(1.5)
     return out
 
@@ -72,6 +73,9 @@ def main():
     [t.start() for t in ts]
     [t.join() for t in ts]
     print(len(days), con().execute('SELECT market, COUNT(*), SUM(rows=0), SUM(rows), MIN(date), MAX(date) FROM done GROUP BY market').fetchall())
+    n = [con().execute('SELECT COUNT(*) FROM done WHERE market=? AND date BETWEEN ? AND ?', (m, f'{a:%Y-%m-%d}', f'{b:%Y-%m-%d}')).fetchone()[0] for m in ('tse', 'otc')]
+    if min(n) < len(days):
+        sys.exit(f'未抓完：上市 {n[0]}、上櫃 {n[1]}，應為 {len(days)}')
 
 
 if __name__ == '__main__':
