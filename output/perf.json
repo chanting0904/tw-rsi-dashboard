@@ -1,19 +1,19 @@
 {
- "final_nav": 9712134.0,
- "cagr": 0.4674,
+ "final_nav": 9954174.0,
+ "cagr": 0.4696,
  "mdd": -0.3219,
  "sharpe": 1.47,
- "sortino": 2.21,
- "calmar": 1.45,
- "pf": 1.43670598434709,
+ "sortino": 2.22,
+ "calmar": 1.46,
+ "pf": 1.4528215133924312,
  "winrate": 45.8,
- "trades": 5841,
- "turnover": 320.5,
+ "trades": 5848,
+ "turnover": 320.85,
  "selection_mode": "single_ranked_pool",
  "performance_basis": "hypothetical_single_strategy_since_start",
  "start_capital": 100000,
  "strategy_version": "V6",
- "release_version": "V6.0.26",
+ "release_version": "V6.0.35",
  "buy_fee": 0.000399,
  "sell_fee": 0.003399,
  "minimum_commission": 1.0,
@@ -24,7 +24,7 @@
   "etf_sale_tax": 0.001,
   "order_policy": "one_minimum_per_code_side_rebalance"
  },
- "completed_through": "2026-12-11",
+ "completed_through": "2026-12-18",
  "execution_policy": "guarded_weekly_capital_v1",
  "nav_frequency": "daily",
  "delisted_valuation": "zero",
@@ -32,7 +32,7 @@
   "date": "2026-10-16",
   "cagr": 0.48424944856722507,
   "mdd": -0.3218776683060195,
-  "release_version": "V6.0.26",
+  "release_version": "V6.0.35",
   "selection_rules": {
    "selection_mode": "single_ranked_pool",
    "a_rank_method": "ewm",
@@ -47,7 +47,7 @@
   }
  },
  "monthly_contributions": {
-  "through": "2026-12-11",
+  "through": "2026-12-18",
   "months": {
    "2015-01": {
     "through": "2015-01-30",
@@ -2040,17 +2040,17 @@
     }
    },
    "2026-12": {
-    "through": "2026-12-11",
-    "return_pct": 2.0728028679743105,
+    "through": "2026-12-18",
+    "return_pct": 4.616603109734707,
     "winner": {
      "code": "8099",
      "name": "大世科",
-     "contribution": 1.1428643580245301
+     "contribution": 1.2671535172584827
     },
     "loser": {
-     "code": "6108",
-     "name": "競國",
-     "contribution": -0.6205345945711155
+     "code": "1416",
+     "name": "廣豐",
+     "contribution": -0.04836304955579981
     }
    }
   },
@@ -13696,6 +13696,26 @@
   [
    "2026-12-11",
    9712134.0
+  ],
+  [
+   "2026-12-14",
+   9789785.0
+  ],
+  [
+   "2026-12-15",
+   9965024.0
+  ],
+  [
+   "2026-12-16",
+   9817493.0
+  ],
+  [
+   "2026-12-17",
+   9948306.0
+  ],
+  [
+   "2026-12-18",
+   9954174.0
   ]
  ],
  "dd": [
@@ -25338,6 +25358,26 @@
   [
    "2026-12-11",
    -26.97
+  ],
+  [
+   "2026-12-14",
+   -26.39
+  ],
+  [
+   "2026-12-15",
+   -25.07
+  ],
+  [
+   "2026-12-16",
+   -26.18
+  ],
+  [
+   "2026-12-17",
+   -25.19
+  ],
+  [
+   "2026-12-18",
+   -25.15
   ]
  ],
  "yearly": [
@@ -25431,11 +25471,11 @@
   },
   {
    "year": 2026,
-   "ret": 63.14,
+   "ret": 67.2,
    "mdd": -32.19,
    "basis_nav": 5953347.0,
    "basis_date": "2025-12-31",
-   "end_date": "2026-12-11"
+   "end_date": "2026-12-18"
   }
  ],
  "pending_stock_deliveries": [],

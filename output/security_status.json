@@ -1,6 +1,6 @@
 {
- "checked_for": "2026-12-18",
- "quote_day": "2026-12-17",
+ "checked_for": "2026-12-24",
+ "quote_day": "2026-12-23",
  "listed": {
   "1101": {
    "name": "台泥",
@@ -1080,10 +1080,6 @@
   },
   "2313": {
    "name": "華通",
-   "exchange": "TWSE"
-  },
-  "2314": {
-   "name": "台揚",
    "exchange": "TWSE"
   },
   "2316": {
@@ -2571,7 +2567,7 @@
    "exchange": "TWSE"
   },
   "3708": {
-   "name": "上緯投控",
+   "name": "上緯控股",
    "exchange": "TWSE"
   },
   "3711": {
@@ -3962,12 +3958,24 @@
    "name": "永悅健康-創",
    "exchange": "TWSE"
   },
+  "7843": {
+   "name": "英柏得",
+   "exchange": "TWSE"
+  },
   "7855": {
    "name": "和運租車",
    "exchange": "TWSE"
   },
+  "7861": {
+   "name": "貝爾威勒",
+   "exchange": "TWSE"
+  },
   "7867": {
    "name": "特力屋",
+   "exchange": "TWSE"
+  },
+  "7901": {
+   "name": "大大寬頻",
    "exchange": "TWSE"
   },
   "8011": {
@@ -4000,6 +4008,10 @@
   },
   "8046": {
    "name": "南電",
+   "exchange": "TWSE"
+  },
+  "8058": {
+   "name": "耐特",
    "exchange": "TWSE"
   },
   "8070": {
@@ -5636,6 +5648,10 @@
   },
   "4563": {
    "name": "百德",
+   "exchange": "TPEX"
+  },
+  "4565": {
+   "name": "宏偉",
    "exchange": "TPEX"
   },
   "4568": {
@@ -7454,6 +7470,10 @@
    "name": "宏碁智新",
    "exchange": "TPEX"
   },
+  "7801": {
+   "name": "華芸科技",
+   "exchange": "TPEX"
+  },
   "7805": {
    "name": "威聯通",
    "exchange": "TPEX"
@@ -7508,6 +7528,10 @@
   },
   "7869": {
    "name": "宏于電機",
+   "exchange": "TPEX"
+  },
+  "7872": {
+   "name": "登豐",
    "exchange": "TPEX"
   },
   "7889": {
@@ -7972,8 +7996,8 @@
   }
  },
  "source_dates": {
-  "twse_listed": "2026-12-16",
-  "tpex_listed": "2026-12-17"
+  "twse_listed": "2026-12-22",
+  "tpex_listed": "2026-12-23"
  },
  "events": [
   {
@@ -11748,11 +11772,11 @@
   },
   {
    "code": "2314",
-   "effective_date": "1990-08-08",
-   "status": "TRADABLE",
+   "effective_date": "2026-12-21",
+   "status": "DELISTED",
    "name": "台揚",
-   "source": "https://openapi.twse.com.tw/v1/opendata/t187ap03_L",
-   "label": "上市櫃",
+   "source": "https://openapi.twse.com.tw/v1/company/suspendListingCsvAndHtml",
+   "label": "終止上市",
    "observed_on": null,
    "effective_time": "000000"
   },
@@ -19170,7 +19194,7 @@
    "code": "3708",
    "effective_date": "2016-08-31",
    "status": "TRADABLE",
-   "name": "上緯投控",
+   "name": "上緯控股",
    "source": "https://openapi.twse.com.tw/v1/opendata/t187ap03_L",
    "label": "上市櫃",
    "observed_on": null,
@@ -20567,6 +20591,16 @@
    "effective_time": "000000"
   },
   {
+   "code": "4565",
+   "effective_date": "2026-12-18",
+   "status": "TRADABLE",
+   "name": "宏偉",
+   "source": "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O",
+   "label": "上市櫃",
+   "observed_on": null,
+   "effective_time": "000000"
+  },
+  {
    "code": "4566",
    "effective_date": "2018-02-05",
    "status": "TRADABLE",
@@ -21168,12 +21202,12 @@
   },
   {
    "code": "4804",
-   "effective_date": "2026-12-18",
+   "effective_date": "2026-12-24",
    "status": "SUSPENDED",
    "name": "大略-KY",
    "source": "https://www.tpex.org.tw/openapi/v1/tpex_cmode",
    "label": "停止交易（本次官方狀態）",
-   "observed_on": "2026-12-18",
+   "observed_on": "2026-12-24",
    "effective_time": "000000"
   },
   {
@@ -26427,6 +26461,26 @@
    "effective_time": "000000"
   },
   {
+   "code": "6588",
+   "effective_date": "2026-12-21",
+   "status": "SUSPENDED",
+   "name": "東典光電",
+   "source": "https://www.tpex.org.tw/openapi/v1/tpex_spendi_history",
+   "label": "暫停交易",
+   "observed_on": null,
+   "effective_time": "080000"
+  },
+  {
+   "code": "6588",
+   "effective_date": "2026-12-22",
+   "status": "TRADABLE",
+   "name": "東典光電",
+   "source": "https://www.tpex.org.tw/openapi/v1/tpex_spendi_history",
+   "label": "恢復交易",
+   "observed_on": null,
+   "effective_time": "080000"
+  },
+  {
    "code": "6589",
    "effective_date": "2025-07-21",
    "status": "TRADABLE",
@@ -27808,12 +27862,12 @@
   },
   {
    "code": "6870",
-   "effective_date": "2026-12-18",
+   "effective_date": "2026-12-24",
    "status": "SUSPENDED",
    "name": "騰雲",
    "source": "https://www.tpex.org.tw/openapi/v1/tpex_cmode",
    "label": "停止交易（本次官方狀態）",
-   "observed_on": "2026-12-18",
+   "observed_on": "2026-12-24",
    "effective_time": "000000"
   },
   {
@@ -28323,6 +28377,16 @@
    "name": "裕慶-KY",
    "source": "https://openapi.twse.com.tw/v1/exchangeReport/TWTAWU",
    "label": "暫停交易",
+   "observed_on": null,
+   "effective_time": "080000"
+  },
+  {
+   "code": "6957",
+   "effective_date": "2026-12-17",
+   "status": "TRADABLE",
+   "name": "裕慶-KY",
+   "source": "https://openapi.twse.com.tw/v1/exchangeReport/TWTAWU",
+   "label": "恢復交易",
    "observed_on": null,
    "effective_time": "080000"
   },
@@ -29047,6 +29111,16 @@
    "effective_time": "000000"
   },
   {
+   "code": "7801",
+   "effective_date": "2026-12-18",
+   "status": "TRADABLE",
+   "name": "華芸科技",
+   "source": "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O",
+   "label": "上市櫃",
+   "observed_on": null,
+   "effective_time": "000000"
+  },
+  {
    "code": "7803",
    "effective_date": "2026-05-20",
    "status": "TRADABLE",
@@ -29237,6 +29311,16 @@
    "effective_time": "000000"
   },
   {
+   "code": "7843",
+   "effective_date": "2026-12-18",
+   "status": "TRADABLE",
+   "name": "英柏得",
+   "source": "https://openapi.twse.com.tw/v1/opendata/t187ap03_L",
+   "label": "上市櫃",
+   "observed_on": null,
+   "effective_time": "000000"
+  },
+  {
    "code": "7848",
    "effective_date": "2026-11-16",
    "status": "TRADABLE",
@@ -29267,6 +29351,16 @@
    "effective_time": "000000"
   },
   {
+   "code": "7861",
+   "effective_date": "2026-12-18",
+   "status": "TRADABLE",
+   "name": "貝爾威勒",
+   "source": "https://openapi.twse.com.tw/v1/opendata/t187ap03_L",
+   "label": "上市櫃",
+   "observed_on": null,
+   "effective_time": "000000"
+  },
+  {
    "code": "7867",
    "effective_date": "2026-10-30",
    "status": "TRADABLE",
@@ -29287,11 +29381,31 @@
    "effective_time": "000000"
   },
   {
+   "code": "7872",
+   "effective_date": "2026-12-18",
+   "status": "TRADABLE",
+   "name": "登豐",
+   "source": "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O",
+   "label": "上市櫃",
+   "observed_on": null,
+   "effective_time": "000000"
+  },
+  {
    "code": "7889",
    "effective_date": "2026-12-01",
    "status": "TRADABLE",
    "name": "騰勢",
    "source": "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O",
+   "label": "上市櫃",
+   "observed_on": null,
+   "effective_time": "000000"
+  },
+  {
+   "code": "7901",
+   "effective_date": "2026-12-18",
+   "status": "TRADABLE",
+   "name": "大大寬頻",
+   "source": "https://openapi.twse.com.tw/v1/opendata/t187ap03_L",
    "label": "上市櫃",
    "observed_on": null,
    "effective_time": "000000"
@@ -29557,6 +29671,16 @@
    "effective_time": "000000"
   },
   {
+   "code": "8058",
+   "effective_date": "2026-12-17",
+   "status": "TRADABLE",
+   "name": "耐特",
+   "source": "https://openapi.twse.com.tw/v1/opendata/t187ap03_L",
+   "label": "上市櫃",
+   "observed_on": null,
+   "effective_time": "000000"
+  },
+  {
    "code": "8059",
    "effective_date": "2010-03-16",
    "status": "TRADABLE",
@@ -29748,12 +29872,12 @@
   },
   {
    "code": "8084",
-   "effective_date": "2026-12-18",
+   "effective_date": "2026-12-24",
    "status": "SUSPENDED",
    "name": "巨虹",
    "source": "https://www.tpex.org.tw/openapi/v1/tpex_cmode",
    "label": "停止交易（本次官方狀態）",
-   "observed_on": "2026-12-18",
+   "observed_on": "2026-12-24",
    "effective_time": "000000"
   },
   {
@@ -31888,5 +32012,5 @@
   "tpex_delisted_2025": "https://www.tpex.org.tw/www/zh-tw/company/deListed?date=2025&paging-table=0&paging-size=10000&paging-offset=0&response=json",
   "tpex_delisted_2026": "https://www.tpex.org.tw/www/zh-tw/company/deListed?date=2026&paging-table=0&paging-size=10000&paging-offset=0&response=json"
  },
- "observed_at": "2026-12-17T21:01:36.338830+08:00"
+ "observed_at": "2026-12-23T20:12:42.408498+08:00"
 }
