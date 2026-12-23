@@ -1,11 +1,11 @@
 {
-  "release_version": "V6.0.26",
-  "canonical_hash": "bcea545feb9676a7",
-  "rebal_date": "2026-12-18",
-  "sig_date": "2026-12-17",
-  "price_basis_date": "2026-12-17",
+  "release_version": "V6.0.35",
+  "canonical_hash": "51f8c9896f7be4c0",
+  "rebal_date": "2026-12-24",
+  "sig_date": "2026-12-23",
+  "price_basis_date": "2026-12-23",
   "sig_validated": true,
-  "html_sha256": "797767cb9df3f2abdb390b13f3d9aaac48b10c1b17d850f29e51b395add513ab",
-  "verified_at": "2026-12-23T02:06:19.826344+00:00",
+  "html_sha256": "c5317891729ffe978d48d9543b964fd65adca3a991b41d562ed1c36700a48222",
+  "verified_at": "2026-12-23T12:14:46.564882+00:00",
   "url": "https://chanting0904.github.io/tw-rsi-dashboard/"
 }
