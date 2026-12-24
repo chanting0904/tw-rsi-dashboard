@@ -689,7 +689,7 @@ fn execute_week(pr: &Params, data: &Data, d: usize, book: &mut Book, mut cash: f
     let maximum_buy_shares = |fees: &OrderFees, book: &Book, cash: f64, c: usize, price: f64| -> i64 {
         let stocks = w.mv(book);
         let nav = cash + stocks + receivable;
-        let (mut low, mut high) = (0i64, (py_floordiv(cash, price) as i64).max(0));
+        let (mut low, mut high) = (0i64, (py_floordiv(cash + 1e-9, price) as i64).max(0));
         while low < high {
             let q = (low + high + 1) / 2;
             let cost = fees.quote(c, false, q as f64 * price);

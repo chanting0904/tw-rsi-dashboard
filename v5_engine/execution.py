@@ -72,7 +72,7 @@ def execute_week(ctx, positions, cash, day, mode, coefs, limit_up, limit_dn, rec
         # when trims release more cash for the subsequent buy pass.
         stocks = mv_at(px)
         nav = cash + stocks + receivable
-        low, high = 0, max(0, int(cash // price))
+        low, high = 0, max(0, int((cash+1e-9) // price))
         while low < high:
             quantity = (low+high+1)//2
             cost = fees.quote(code, 'BUY', quantity*price)['fee']

@@ -45,6 +45,20 @@ class AllocationRepairTests(unittest.TestCase):
         received=sum((t['amount']-t['fee']) for t in fills if t['side']=='SELL')
         self.assertAlmostEqual(cash,15000.+received-spent)
 
+    def test_cash_equal_to_one_share_survives_float_rounding(self):
+        # 剩餘現金剛好等於一股股價，但浮點誤差讓它少了約 1e-10：分配給 1 股，上限也必須容許 1 股。
+        for price,cash in ((12.25,12.249999999936335),(15.4,15.399999999999665),(14.05,14.049999999938706)):
+            with self.subTest(price=price):
+                ctx=sample_context()
+                ctx.config=replace(ctx.config,buy_fee=0.,minimum_commission=0.)
+                ctx.close.loc[:,:]=price
+                ctx.open_=ctx.close.copy();ctx.adjusted_close=ctx.close.copy();ctx.valuation_close=ctx.close.copy()
+                ctx.receivable_total=1000.
+                flags=ctx.close<0
+                left,fills,_=execute_week(ctx,{},cash,ctx.days[2],'close',(1.5,1.,.5),flags,flags)
+                self.assertEqual([t['shares'] for t in fills],[1])
+                self.assertAlmostEqual(left,0.,places=7)
+
     def test_restricted_and_unaffordable_allocations_are_redistributed(self):
         rows=[{'code':'cheap','price':100.,'target_weight':.80},
               {'code':'costly','price':10000.,'target_weight':.10},
