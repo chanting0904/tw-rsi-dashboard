@@ -19,6 +19,9 @@ RMA×COMP5（2026-12-21 加入，觀察用，2/2 複審參考）：候選內 RMA
 ADX 弱勢出場（2026-12-24 加入，觀察用，非切換候選）：V6 與只用營收加速各自只加「前日 ADX14<25 且前日收盤<MA20」出場。
   參數 2026-11-22 固定；12-24 全時期初驗通過，但嚴格複驗過 4/5（樣本外 2009～2014 信心 81%，未達 95%），
   用來累積新資料，本組真正樣本外自 2026-12-24 起。
+分五天調倉（2026-12-24 加入，觀察用）：資金等分五份，分別在週一～週五調倉，各份獨立、不互相再平衡；V6 與只用營收加速各一組。
+  沒有可調參數。各區間報酬以該區間起點等分五份計，2015 起年化與回撤以 2015 起點等分計；由五個單日淨值合成，
+  未重算小額資金的整股取整與最低手續費。真正樣本外自 2026-12-24 起。
 每週排程執行一次：
   1. 本週已發布計畫：逐檔記下營收年增、訊號天數、K 與衰減係數，及套用後的近似權重
   2. 同一套引擎跑 V6 原版、V6+K、V6+衰減+K、V7、V7+D（週五調倉）：實盤起點 2026-10-02 與參數固定日 2026-11-23
@@ -249,6 +252,17 @@ def segment(nav, start):
     return None if len(s) < 2 else float(s.iloc[-1] / s.iloc[0] - 1)
 
 
+def split_five(navs):
+    """五個調倉日等分資金、各自獨立；回傳與 segment 相容的淨值函式：start=None 為全期。"""
+    f = pd.concat(navs, axis=1).ffill()
+
+    def nav(start=None):
+        x = f if start is None else f[f.index >= pd.Timestamp(start)]
+        x = x.dropna()
+        return (x / x.iloc[0]).mean(axis=1) if len(x) else x.iloc[:, 0]
+    return nav
+
+
 def signal_age(target):
     """targetA 連續成立的交易日數（與研究定義相同）。"""
     t = target.astype(bool)
@@ -297,6 +311,8 @@ def main():
                 "V6＋ADX 出場（觀察）": (ctx7, None),
                 "只用營收加速＋ADX 出場（觀察）": (ctx7, ("SRN", fR, None))}
 
+    split = {"V6 原版": "V6 分五天調倉（觀察）", "只用營收加速（RMA，觀察）": "只用營收加速 分五天調倉（觀察）"}
+
     # 1. 本週已發布計畫，逐檔套用係數的近似權重
     sig = json.load(open("output/latest_signals.json", encoding="utf-8"))
     day = pd.Timestamp(sig["rebalance_date"])
@@ -323,7 +339,7 @@ def main():
         r["weight"] = round(r["weight"], 5)
 
     # 2. 同引擎回測三個版本（週五調倉），取實盤區間報酬與最新模型持股
-    res = {}
+    res, later = {}, {}
     for name, (vctx, df) in variants.items():
         E._LM = lambda c, w, wr=None: 1.0
         if df is None:
@@ -341,6 +357,16 @@ def main():
         nav = r["nav"].set_index("date")["nav"] if "date" in r["nav"].columns else r["nav"]["nav"]
         res[name] = dict(live=segment(nav, LIVE_START), fixed=segment(nav, FIXED), sr=segment(nav, SR_FIXED), rma=segment(nav, RMA_FIXED), adx=segment(nav, ADX_FIXED), cagr=r["cagr"], mdd=r["mdd"],
                          last=str(pd.Timestamp(nav.index[-1]).date()), holdings=holdings_of(r))
+        if name in split:
+            runs = [SIM.run_reference(vctx, w, "close", record=False) if w != 5 else r for w in range(1, 6)]
+            five = split_five([x["nav"].set_index("date")["nav"] if "date" in x["nav"].columns else x["nav"]["nav"] for x in runs])
+            full, held = five(), [holdings_of(x) for x in runs]
+            seg = {k: segment(five(d), d) for k, d in (("live", LIVE_START), ("fixed", FIXED), ("sr", SR_FIXED), ("rma", RMA_FIXED), ("adx", ADX_FIXED))}
+            hold = {c: sum(h.get(c, 0) for h in held) / 5 for h in held for c in h}
+            later[split[name]] = dict(seg, cagr=float(full.iloc[-1] ** (365.25 / (full.index[-1] - full.index[0]).days) - 1),
+                                      mdd=float((full / full.cummax() - 1).min()), last=str(pd.Timestamp(full.index[-1]).date()),
+                                      holdings=dict(sorted(hold.items(), key=lambda kv: -kv[1])))
+    res.update(later)
     E._AM = lambda c, w, dm=1.0: 1.0
     E._LM = lambda c, w, wr=None: 1.0
 
@@ -370,9 +396,11 @@ def main():
              f"各自前 30% ×{SR_HI}、後 30% ×{SR_LO}，相乘截在 {KD_CLIP[0]}～{KD_CLIP[1]}（進場鎖定），無衰減；成分 12-21 選出，真正樣本外自 {RMA_FIXED} 起",
              f"- ADX 出場（觀察，非切換候選）：V6 與只用營收加速各自只加「前日 ADX{ADX_N}<{ADX_TH} 且收盤<MA{ADX_MA}」出場；"
              f"12-24 嚴格複驗過 4/5（樣本外 2009～2014 信心未達 95%），真正樣本外自 {ADX_FIXED} 起",
+             f"- 分五天調倉（觀察）：資金等分五份，週一～週五各調一份，各份獨立；V6 與只用營收加速各一組，沒有可調參數。"
+             f"由五個單日淨值合成，未重算小額資金的整股取整與最低手續費；真正樣本外自 {ADX_FIXED} 起",
              "每週六排程自動更新（research_notes/shadow_revenue.py）。", "",
-             f"## 同引擎比較（週五調倉，資料至 {res['V6 原版']['last']}）", "",
-             f"| 版本 | 實盤起點 {LIVE_START} 起 | 參數固定 {FIXED} 起 | 主案固定 {SR_FIXED} 起 | 營收加速登記 {RMA_FIXED} 起 | ADX 出場登記 {ADX_FIXED} 起 | 2015 起年化 | MDD |", "|---|---|---|---|---|---|---|---|"]
+             f"## 同引擎比較（除分五天外皆週五調倉，資料至 {res['V6 原版']['last']}）", "",
+             f"| 版本 | 實盤起點 {LIVE_START} 起 | 參數固定 {FIXED} 起 | 主案固定 {SR_FIXED} 起 | 營收加速登記 {RMA_FIXED} 起 | ADX 出場／分五天登記 {ADX_FIXED} 起 | 2015 起年化 | MDD |", "|---|---|---|---|---|---|---|---|"]
     for n, v in res.items():
         lines.append(f"| {n} | {pct(v['live'])} | {pct(v['fixed'])} | {pct(v['sr'])} | {pct(v['rma'])} | {pct(v['adx'])} | {v['cagr'] * 100:.2f}% | {v['mdd'] * 100:.2f}% |")
     lines += ["", f"## 本週已發布計畫（調倉日 {sig['rebalance_date']}）逐檔套用係數的近似權重", "",
