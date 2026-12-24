@@ -1,6 +1,6 @@
 """研究用：2004～2007 每週最後交易日的上市發行股數與本益比 → local_db/pre2007_weekly.csv（可中斷續抓）。
-先跑完 pre2007_download.py price。"""
-import csv, time
+先跑完 pre2007_download.py price；補其他期間時把交易日（YYYYMMDD）逐一列在後面。"""
+import csv, sys, time
 from pathlib import Path
 import pandas as pd
 import requests
@@ -32,7 +32,8 @@ def num(x):
 
 
 def main():
-    d = pd.read_csv(DB / 'pre2007_price.csv', header=None, usecols=[0], dtype=str)[0].drop_duplicates()
+    d = (pd.Series(sys.argv[1:]) if sys.argv[1:] else
+         pd.read_csv(DB / 'pre2007_price.csv', header=None, usecols=[0], dtype=str)[0].drop_duplicates())
     t = pd.to_datetime(d)
     days = d.groupby([t.dt.isocalendar().year.values, t.dt.isocalendar().week.values]).max().sort_values()
     done = set(pd.read_csv(OUT, header=None, usecols=[0], dtype=str)[0]) if OUT.exists() else set()
