@@ -11,6 +11,7 @@ import requests
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / 'research_notes')]
+SATURDAYS = ('20061014', '20070303', '20070414', '20070623')  # 補班日也開盤，由前後參考價接不上找出
 URL = 'https://www.twse.com.tw/exchangeReport/MI_INDEX?response=json&date={}&type=ALLBUT0999'
 
 
@@ -28,7 +29,7 @@ def price():
     done = set(log.read_text().split()) if log.exists() else set()
     s = requests.Session()
     s.headers['User-Agent'] = 'Mozilla/5.0'
-    for d in pd.bdate_range('2004-02-11', '2007-07-06').strftime('%Y%m%d'):
+    for d in [*pd.bdate_range('2004-02-11', '2007-07-06').strftime('%Y%m%d'), *SATURDAYS]:
         if d in done:
             continue
         for k in range(6):
