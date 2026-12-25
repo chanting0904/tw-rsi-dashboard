@@ -9,6 +9,7 @@
   P = lab.panel                                  # close/open/high/low/adjusted/amount/target/rank/industry
   Y = lab.monthly(月頻寬表)                       # 依營收可用日對齊成日頻（index=PeriodIndex 月）
   r = lab.test('名稱', 主因子, {'鄰近A': 因子A, '鄰近B': 因子B})   # 因子越大越加碼
+  r = lab.test_stack('名稱', 主因子, {'鄰近A': 因子A, '鄰近B': 因子B})   # 疊在「V6＋只用營收加速」上，對它比（雲端排程用這個）
   lab.correlations(因子)                         # 與 RMA3_6、COMP5 成分的候選內等級相關（test() 也會印）
 因子只要用「當天收盤以前」的資料算，test() 會自己 shift(1)，不要再自行 shift。
 """
@@ -181,21 +182,25 @@ class Lab:
         d = d.sort_values(['day', 'ym']).drop_duplicates(['day', 'code'], keep='last')
         return d.pivot(index='day', columns='code', values='v').reindex(self.index).ffill(limit=70).reindex(columns=self.codes)
 
-    def _sweep(self, values, rows, within=True):
+    def _sweep(self, values, rows, within=True, rma=False):
+        """rma=True：同時帶入營收加速 RMA3_6（兩係數相乘截 0.5～1.5）；打亂代號時只打亂 values。"""
         work = Path(tempfile.mkdtemp(dir=self.dir.parent, prefix='lab_'))
         try:
             for f in self.dir.iterdir():
                 if f.suffix in ('.f64', '.u8', '.txt') and f.name not in ('v7_streak.f64', 'v7_rma.f64'):
                     os.link(f, work / f.name)
             np.ascontiguousarray(values, dtype='<f8').tofile(work / 'v7_streak.f64')
-            np.full(values.shape, np.nan, dtype='<f8').tofile(work / 'v7_rma.f64')
+            if rma:
+                os.link(self.dir / 'v7_rma.f64', work / 'v7_rma.f64')
+            else:
+                np.full(values.shape, np.nan, dtype='<f8').tofile(work / 'v7_rma.f64')
             (work / 'p.csv').write_text('\n'.join([HEADER] + rows) + '\n', encoding='utf-8')
             names = [r.split(',')[0] for r in rows]
 
             def go(w):
                 out = work / f'o{w}.csv'
                 r = subprocess.run([self.exe, str(work), 'sweep', str(work / 'p.csv'), '1', str(out)], capture_output=True,
-                                   env={**os.environ, 'RB_WEEKDAY': str(w), 'RB_PERM_WITHIN': '1' if within else '0',
+                                   env={**os.environ, 'RB_WEEKDAY': str(w), 'RB_PERM_WITHIN': '1' if within else '0', 'RB_KEEP_RMA': '1' if rma else '0',
                                         **({'RB_LOG_UNRESOLVED': str(self.dir / 'unresolved.txt')} if self.full else {})})
                 if r.returncode:
                     raise RuntimeError(r.stderr.decode('utf-8', 'replace')[-800:])
@@ -340,6 +345,53 @@ class Lab:
                   + ('（預期重疊：' + '、'.join(out['overlap']) + '）' if out['overlap'] else ''))
             bad = [k for k, v in out['checks'].items() if not v]
             print('  → 第一關' + ('通過' if out['passed'] else '未過：' + '；'.join(bad)), flush=True)
+        return out
+
+
+    def test_stack(self, name, factor, neighbors, verbose=True):
+        """新因子疊在「V6＋只用營收加速」上，全部對「V6＋只用營收加速」比。鄰近值只看方向。印出九項判定（全時期資料為十一項）。"""
+        corr = self.correlations(factor)
+        prep = lambda f: f.reindex(index=self.index, columns=self.codes).astype(float).replace([np.inf, -np.inf], np.nan).shift(1).to_numpy()
+        values = prep(factor)
+        base = self._sweep(np.full(values.shape, np.nan), [_row('底'), _row('底成本', slip=COST)], rma=True)
+        tab = lambda res, n: pd.DataFrame({w: self._metric(res[w][n]) for w in res}).T
+        b, bc = tab(base, '底'), tab(base, '底成本')
+        res = self._sweep(values, [_row('主'), _row('成本', slip=COST)] + [_row(f'p{i}', seed=i) for i in range(1, PLACEBO + 1)], within=False, rma=True)
+        a = tab(res, '主'); d = a - b; m = d.mean()
+        one = lambda f: (tab(self._sweep(prep(f), [_row('主')], rma=True), '主') - b).cagr.mean()
+        near = {k: one(f) for k, f in neighbors.items()}
+        pl = np.array([(tab(res, f'p{i}') - b).cagr.mean() for i in range(1, PLACEBO + 1) if all(f'p{i}' in res[w] for w in res)])
+        years = {y: m[f'y{y}'] for y in YEARS}
+        out = dict(name=name, base=b.cagr.mean(), base_mdd=b.mdd.mean(), cagr=a.cagr.mean(), mdd=a.mdd.mean(), d_cagr=m.cagr, d_mdd=m.mdd,
+                   days_won=int((d.cagr > 0).sum()), s1=m.s1, s2=m.s2, ex2020=m.ex2020, years=years, near=near, reverse=one(-factor),
+                   years_won=sum(v > 0 for y, v in years.items() if y >= 2015), cost=(tab(res, '成本') - bc).cagr.mean(),
+                   p_code=(np.sum(pl >= m.cagr) + 1) / (len(pl) + 1), placebo95_code=float(np.quantile(pl, .95)), corr=corr)
+        out['checks'] = {
+            '1 年化 ≥+1.5 且至少 4 個調倉日贏': out['d_cagr'] >= 1.5 and out['days_won'] >= 4,
+            '2 兩段都正': out['s1'] > 0 and out['s2'] > 0,
+            '3 鄰近值全正（至少 2 個）': len(near) >= 2 and min(near.values()) > 0,
+            '4 反向為負': out['reverse'] < 0,
+            '5 只打亂新因子代號 p ≤0.05': out['p_code'] <= .05,
+            '6 扣 2020 仍正': out['ex2020'] > 0,
+            '7 11 年中至少 7 年贏': out['years_won'] >= 7,
+            '8 回撤不深超過 1 點': out['d_mdd'] >= -1.,
+            '9 每邊多 0.3% 成本仍正': out['cost'] > 0}
+        if self.full:
+            out['s0'], out['years_won_full'] = m.s0, sum(v > 0 for v in years.values())
+            out['checks']['10 全時期：2009～2014 段為正'] = out['s0'] > 0
+            out['checks']['11 全時期：17 年中至少 11 年贏'] = out['years_won_full'] >= 11
+        out['passed'] = all(out['checks'].values())
+        if verbose:
+            f = lambda x: f'{x:+.2f}'
+            print(f"\n[{name}｜疊在 V6＋營收加速] 底 {out['base']:.2f}／{out['base_mdd']:.2f} → {out['cagr']:.2f}／{out['mdd']:.2f}（年化 {f(out['d_cagr'])}，{out['days_won']}/5 日贏；回撤 {f(out['d_mdd'])}）"
+                  f" 兩段 {f(out['s1'])}／{f(out['s2'])} 扣2020 {f(out['ex2020'])} 贏 {out['years_won']}/11 年 反向 {f(out['reverse'])} 成本 {f(out['cost'])}"
+                  f" 打亂代號 p={out['p_code']:.3f}（95% {f(out['placebo95_code'])}，{len(pl)} 組）")
+            print('  鄰近 ' + '、'.join(f'{k} {f(v)}' for k, v in near.items()))
+            print('  分年 ' + ' '.join(f'{y}:{v:+.0f}' for y, v in years.items()))
+            if self.full:
+                print(f"  全時期 2009～2014 {f(out['s0'])}，贏 {out['years_won_full']}/17 年")
+            print('  候選內相關 ' + '、'.join(f'{k} {v:+.2f}' for k, v in corr.items()))
+            print('  → 疊加關' + ('通過' if out['passed'] else '未過：' + '；'.join(k for k, v in out['checks'].items() if not v)), flush=True)
         return out
 
 

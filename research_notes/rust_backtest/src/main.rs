@@ -539,7 +539,9 @@ fn sr_multipliers(pr: &Params, data: &Data, d: usize, want: &[usize]) -> HashMap
 
     let at = |v: &Vec<f64>, c: usize| { let c2 = if perm.is_empty() { c } else { perm[c] }; v[d * nc + c2] };
     let ms = rank_mult(pr, &want.iter().map(|&c| (c, at(&data.v7_streak, c))).collect::<Vec<_>>());
-    let mr = rank_mult(pr, &want.iter().map(|&c| (c, at(&data.v7_rma, c))).collect::<Vec<_>>());
+    // RB_KEEP_RMA=1：打亂代號只打亂新因子（v7_streak），營收加速維持原樣；供「疊在 V6＋營收上」的安慰劑使用
+    let keep_rma = std::env::var("RB_KEEP_RMA").map(|v| v == "1").unwrap_or(false);
+    let mr = rank_mult(pr, &want.iter().map(|&c| (c, if keep_rma { data.v7_rma[d * nc + c] } else { at(&data.v7_rma, c) })).collect::<Vec<_>>());
     let mult: Vec<f64> = want.iter().map(|&c| (ms[&c] * mr[&c]).clamp(0.5, 1.5)).collect();
     // RB_PERM_WITHIN=1：安慰劑改成每週只在候選名單內打亂係數（係數分布不變）；預設仍是整段打亂代號
     if pr.sr_shuffle_seed != 0 && perm_within() {
