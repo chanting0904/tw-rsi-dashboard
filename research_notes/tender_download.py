@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 """上市櫃公司的政府決標公告（研究用，只存本機 local_db/tender.sqlite3，不進 repo、不影響正式流程）。
 
-來源：政府電子採購網公告，經 pcc-api.openfun.app 公開 API，以統一編號與公司全名各查一次後合併。單線、每次間隔 2.5 秒、可中斷續跑。
+來源：政府電子採購網公告，經 pcc-api.openfun.app 公開 API，以統一編號與公司全名各查一次後合併。單線、可中斷續跑。
+來源會限流：每次間隔 12 秒，遇 429 依 Retry-After（沒給就 30 分鐘）等待。結果由新到舊排列，從最後一頁往回抓，
+整頁都晚於 END 就停，只取研究期間需要的部分。
   python research_notes/tender_download.py <股票代號清單檔>
 """
 import json
@@ -16,23 +18,28 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
+END = 20181231
 API = 'https://pcc-api.openfun.app/api/{}?query={}&page={}'
 
 
 def get(kind, query, page):
-    for k in range(5):
+    for k in range(12):
         try:
             req = urllib.request.Request(API.format(kind, urllib.parse.quote(query), page), headers={'User-Agent': 'Mozilla/5.0'})
             r = json.loads(urllib.request.urlopen(req, timeout=90).read())
-            time.sleep(2.5)
+            time.sleep(12)
             return r
         except urllib.error.HTTPError as e:
             print('HTTP', e.code, query, page, flush=True)
             if e.code in (401, 403):
                 raise SystemExit('來源拒絕，停止')
+            if e.code == 429:
+                wait = e.headers.get('Retry-After') or ''
+                time.sleep(max(int(wait) if wait.isdigit() else 1800, 60))
+                continue
         except (OSError, ValueError) as e:
             print('重試', query, page, repr(e)[:80], flush=True)
-        time.sleep(60 * (k + 1))
+        time.sleep(60 * min(k + 1, 10))
     raise SystemExit(f'{query} 連續失敗，停止')
 
 
@@ -52,13 +59,17 @@ if __name__ == '__main__':
         name = str(info.at[code, '公司名稱']).strip()
         n, note = {}, ''
         for kind, query in (('searchbycompanyid', tax), ('searchbycompanyname', name)):
-            j = get(kind, query, 1)
+            j = first = get(kind, query, 1)
             n[kind] = j.get('total_records') or 0
             if n[kind] >= 10000:
                 note = '超過上限'; continue
-            for p in range(1, (j.get('total_pages') or 0) + 1):
+            for p in range(j.get('total_pages') or 0, 0, -1):
                 if p > 1:
                     j = get(kind, query, p)
+                elif (j.get('total_pages') or 0) > 1:
+                    j = first
+                if j['records'] and min(r['date'] for r in j['records']) > END:
+                    break
                 for r in j['records']:
                     b = r['brief']; co = b.get('companies') or {}
                     keys = co.get('name_key') or {}
