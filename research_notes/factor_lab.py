@@ -182,13 +182,16 @@ class Lab:
         d = d.sort_values(['day', 'ym']).drop_duplicates(['day', 'code'], keep='last')
         return d.pivot(index='day', columns='code', values='v').reindex(self.index).ffill(limit=70).reindex(columns=self.codes)
 
-    def _sweep(self, values, rows, within=True, rma=False):
-        """rma=True：同時帶入營收加速 RMA3_6（兩係數相乘截 0.5～1.5）；打亂代號時只打亂 values。"""
+    def _sweep(self, values, rows, within=True, rma=False, target=None):
+        """rma=True：同時帶入營收加速 RMA3_6（兩係數相乘截 0.5～1.5）；打亂代號時只打亂 values。
+        target：換掉候選名單（賣出規則測試用）；不給就用原名單。"""
         work = Path(tempfile.mkdtemp(dir=self.dir.parent, prefix='lab_'))
         try:
             for f in self.dir.iterdir():
-                if f.suffix in ('.f64', '.u8', '.txt') and f.name not in ('v7_streak.f64', 'v7_rma.f64'):
+                if f.suffix in ('.f64', '.u8', '.txt') and f.name not in ('v7_streak.f64', 'v7_rma.f64') and not (target is not None and f.name == 'target_a.u8'):
                     os.link(f, work / f.name)
+            if target is not None:
+                np.ascontiguousarray(target, dtype='u1').tofile(work / 'target_a.u8')
             np.ascontiguousarray(values, dtype='<f8').tofile(work / 'v7_streak.f64')
             if rma:
                 os.link(self.dir / 'v7_rma.f64', work / 'v7_rma.f64')
@@ -392,6 +395,95 @@ class Lab:
                 print(f"  全時期 2009～2014 {f(out['s0'])}，贏 {out['years_won_full']}/17 年")
             print('  候選內相關 ' + '、'.join(f'{k} {v:+.2f}' for k, v in corr.items()))
             print('  → 疊加關' + ('通過' if out['passed'] else '未過：' + '；'.join(k for k, v in out['checks'].items() if not v)), flush=True)
+        return out
+
+
+    def _trigger(self):
+        """V6 買進訊號的價格部分（RSI120>55、RSI60<75、RSI20 三日漲逾 2%、連三日 >75，皆前一日）。ROE 與流動性由原候選名單代表。"""
+        if getattr(self, '_trig', None) is None:
+            c = self.panel['adjusted'].astype(float)
+            d = c.diff()
+
+            def rsi(n):
+                w = lambda x: x.ewm(alpha=1 / n, min_periods=n, adjust=False).mean()
+                return 100 - 100 / (1 + w(d.clip(lower=0)) / w((-d).clip(lower=0)))
+            r = rsi(20)
+            ok = (rsi(120) > 55) & (rsi(60) < 75) & (r.pct_change(3, fill_method=None) > .02) & ((r > 75).rolling(3).sum() == 3)
+            self._trig = ok.shift(1).fillna(False).to_numpy(bool)
+        return self._trig
+
+    def _apply_exit(self, signal):
+        """signal（已對齊到生效日）為真就離開候選名單，等下一次新的買進訊號才回來（與 V6 原本賣出後的買回方式相同）。"""
+        tgt, buy = self.panel['target'].to_numpy(bool), self._trigger()
+        out, on = np.zeros_like(tgt), np.zeros(tgt.shape[1], bool)
+        prev = on
+        for t in range(len(tgt)):
+            on = (on | buy[t] | ~prev) & tgt[t] & ~signal[t]
+            out[t], prev = on, tgt[t]
+        return out
+
+    def test_exit(self, name, signal, neighbors, runs=60, verbose=True):
+        """賣出規則疊在「V6＋只用營收加速」上。signal：布林表，T 日收盤後可知的「該賣」；工具自動 shift(1)，不要重複 shift。
+        賣出後要等新的買進訊號才買回。neighbors：{名稱: 布林表}，至少 2 個。
+        安慰劑：每次賣出改成同一天隨機賣另一檔候選股，共 runs 組。印出九項判定（全時期資料為十一項）。"""
+        nan = np.full((len(self.index), len(self.codes)), np.nan)
+        tgt = self.panel['target'].to_numpy(bool)
+        prep = lambda s: s.reindex(index=self.index, columns=self.codes).astype(float).shift(1).fillna(0).to_numpy() > 0
+        tab = lambda res, n: pd.DataFrame({w: self._metric(res[w][n]) for w in res}).T
+        rows = [_row('底'), _row('底成本', slip=COST)]
+        run = lambda s: self._sweep(nan, rows, rma=True, target=self._apply_exit(s))
+        base = self._sweep(nan, rows, rma=True)
+        b, bc = tab(base, '底'), tab(base, '底成本')
+        sig = prep(signal)
+        eff = sig & tgt
+        first = eff & ~np.vstack([np.zeros((1, eff.shape[1]), bool), eff[:-1]])
+        res = run(sig)
+        a = tab(res, '底')
+        d = a - b
+        m = d.mean()
+        near = {k: (tab(run(prep(s)), '底') - b).cagr.mean() for k, s in neighbors.items()}
+        rng, pl, failed = np.random.default_rng(1225), [], 0
+        for _ in range(runs):
+            z = np.zeros_like(first)
+            for t in np.flatnonzero(first.any(axis=1)):
+                pool = np.flatnonzero(tgt[t])
+                z[t, rng.choice(pool, int(first[t].sum()), replace=False)] = True
+            try:
+                pl.append((tab(self._sweep(nan, rows[:1], rma=True, target=self._apply_exit(z)), '底') - b).cagr.mean())
+            except RuntimeError:
+                failed += 1
+        pl = np.array(pl)
+        years = {y: m[f'y{y}'] for y in YEARS}
+        since = np.asarray(self.index.year >= YEARS[0])
+        out = dict(name=name, base=b.cagr.mean(), base_mdd=b.mdd.mean(), cagr=a.cagr.mean(), mdd=a.mdd.mean(), d_cagr=m.cagr, d_mdd=m.mdd,
+                   days_won=int((d.cagr > 0).sum()), s1=m.s1, s2=m.s2, ex2020=m.ex2020, years=years, near=near, sells=int(first[since].sum()),
+                   years_won=sum(v > 0 for y, v in years.items() if y >= 2015), cost=(tab(res, '底成本') - bc).cagr.mean(),
+                   p_random=(np.sum(pl >= m.cagr) + 1) / (len(pl) + 1), random95=float(np.quantile(pl, .95)), failed=failed)
+        out['checks'] = {
+            '1 年化 ≥+1.5 且至少 4 個調倉日贏': out['d_cagr'] >= 1.5 and out['days_won'] >= 4,
+            '2 兩段都正': out['s1'] > 0 and out['s2'] > 0,
+            '3 鄰近值全正（至少 2 個）': len(near) >= 2 and min(near.values()) > 0,
+            '4 賣出至少 100 次': out['sells'] >= 100,
+            '5 贏過隨機賣出 p ≤0.05': out['p_random'] <= .05 and failed <= runs // 10,
+            '6 扣 2020 仍正': out['ex2020'] > 0,
+            '7 11 年中至少 7 年贏': out['years_won'] >= 7,
+            '8 回撤不深超過 1 點': out['d_mdd'] >= -1.,
+            '9 每邊多 0.3% 成本仍正': out['cost'] > 0}
+        if self.full:
+            out['s0'], out['years_won_full'] = m.s0, sum(v > 0 for v in years.values())
+            out['checks']['10 全時期：2009～2014 段為正'] = out['s0'] > 0
+            out['checks']['11 全時期：17 年中至少 11 年贏'] = out['years_won_full'] >= 11
+        out['passed'] = all(out['checks'].values())
+        if verbose:
+            f = lambda x: f'{x:+.2f}'
+            print(f"\n[{name}｜賣出規則，疊在 V6＋營收加速] 底 {out['base']:.2f}／{out['base_mdd']:.2f} → {out['cagr']:.2f}／{out['mdd']:.2f}（年化 {f(out['d_cagr'])}，{out['days_won']}/5 日贏；回撤 {f(out['d_mdd'])}）"
+                  f" 兩段 {f(out['s1'])}／{f(out['s2'])} 扣2020 {f(out['ex2020'])} 贏 {out['years_won']}/11 年 成本 {f(out['cost'])} 候選內賣出 {out['sells']} 次"
+                  f" 隨機賣出 p={out['p_random']:.3f}（95% {f(out['random95'])}，{len(pl)} 組，中止 {failed}）")
+            print('  鄰近 ' + '、'.join(f'{k} {f(v)}' for k, v in near.items()))
+            print('  分年 ' + ' '.join(f'{y}:{v:+.0f}' for y, v in years.items()))
+            if self.full:
+                print(f"  全時期 2009～2014 {f(out['s0'])}，贏 {out['years_won_full']}/17 年")
+            print('  → 賣出關' + ('通過' if out['passed'] else '未過：' + '；'.join(k for k, v in out['checks'].items() if not v)), flush=True)
         return out
 
 
