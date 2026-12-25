@@ -43,6 +43,8 @@ def main(end=None):
     cfg = StrategyConfig()
     assert cfg.start_date == '2009-01-01'
     ctx = M.load_market(cfg, '.')
+    import pay_dates
+    print('推定入帳日', pay_dates.fill(ctx))
     if end is None:
         end = json.loads((ROOT / 'output' / 'perf.json').read_text(encoding='utf-8'))['completed_through']
     res = run_reference(ctx, end=end)
@@ -68,7 +70,8 @@ def main(end=None):
         skipped_events=skipped,
         caveats=['規則與正式 V6 相同，只把起點提前到 2009；正式回測、績效與持股仍以 2015 年起為準。',
                  '2009～2014 部分官方資料（配股入帳日、上櫃公司下櫃名單、少數除權明細）網路上查不到，這段結果準確度較 2015 年後低。',
-                 '2013 年前季報股本、ROE 取自 IFRS 前公開資料。'])
+                 '2013 年前季報股本、ROE 取自 IFRS 前公開資料。',
+                 '查不到發放日的股利以除息後 27 天、配股以除權後 36 天入帳（2015～2018 年已知事件的中位數）。'])
     (ROOT / 'extended_backtest_2009.json').write_text(json.dumps(doc, ensure_ascii=False, indent=1), encoding='utf-8')
     print(doc['cagr'], doc['mdd'], doc['cagr_2009_2014'], doc['final_nav'], len(skipped), skipped[:5])
     print([(y['year'], y['ret']) for y in yearly])

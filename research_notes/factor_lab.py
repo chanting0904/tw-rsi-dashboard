@@ -87,6 +87,9 @@ def prepare(out, full=False):
 
     def keep(*a, **k):
         box['ctx'] = load(*a, **k)
+        if full:
+            import pay_dates
+            print('推定入帳日：現金 %d 筆、配股 %d 筆' % pay_dates.fill(box['ctx']))
         return box['ctx']
     M.load_market = keep
     stub = pd.DataFrame({k: [0.] for k in ('nav', 'cash', 'stocks', 'receivables')}, index=[END])
