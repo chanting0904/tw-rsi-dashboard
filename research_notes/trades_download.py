@@ -4,6 +4,7 @@
 來源：證交所 MI_INDEX（ALLBUT0999）、櫃買中心 afterTrading/otc；每 3 個交易日取一天（與 odd_download 同取樣日）。
 可中斷續跑。揭示量單位：張，早年櫃買沒有這兩欄，存 NULL。
   python research_notes/trades_download.py [起日] [迄日]
+  python research_notes/trades_download.py early    # 2004-02～2007-07，只有上市（交易日取自 pre2007_price.csv）
 """
 import sqlite3
 import sys
@@ -79,7 +80,19 @@ def worker(market, fn, days):
     c.close()
 
 
+def early():
+    x = pd.read_csv(ROOT / 'local_db' / 'pre2007_price.csv', header=None, usecols=[0], dtype=str)[0]
+    days = [pd.Timestamp(d) for d in sorted(x.unique())[::3]]
+    worker('tse', twse, days)
+    n = con().execute("SELECT COUNT(*), MIN(rows), MIN(date), MAX(date) FROM done WHERE market='tse' AND date<'2007-08'").fetchone()
+    print(len(days), n)
+    if n[0] < len(days):
+        sys.exit('未抓完')
+
+
 def main():
+    if sys.argv[1:] == ['early']:
+        return early()
     a, b = (sys.argv[1:] + ['2008-10-01', '2025-12-31'][len(sys.argv) - 1:])[:2]
     x = pd.read_feather(ROOT / 'local_db' / 'close.feather')
     idx = pd.DatetimeIndex(pd.to_datetime(x['date'] if 'date' in x.columns else x.index)).unique().sort_values()
