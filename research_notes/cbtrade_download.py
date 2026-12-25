@@ -39,7 +39,7 @@ def parse(text, d):
     assert (y + 1911, m, day) == (d.year, d.month, d.day), d
     out = []
     for r in csv.reader(text.splitlines()):
-        if r and r[0] == 'BODY' and r[1].strip():
+        if r and r[0] == 'BODY' and r[1].strip() and r[1].strip() != '合計':
             assert r[3].strip() == '等價', (d, r)
             out.append((d.strftime('%Y-%m-%d'), r[1].strip(), num(r[4]), *(num(r[i]) for i in range(6, 14))))
     return out
@@ -70,7 +70,10 @@ def main():
         t.start()
     for t in ts:
         t.join()
+    n = con().execute('SELECT COUNT(*) FROM done WHERE date BETWEEN ? AND ?', (sys.argv[1], sys.argv[2])).fetchone()[0]
     print(len(days), con().execute('SELECT COUNT(*), SUM(rows=0), MIN(date), MAX(date), SUM(rows) FROM done').fetchall())
+    if n != len(days):
+        sys.exit(f'未抓齊：{n}/{len(days)}')
 
 
 if __name__ == '__main__':
