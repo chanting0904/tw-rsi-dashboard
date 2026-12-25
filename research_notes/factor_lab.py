@@ -3,6 +3,7 @@
   python research_notes/factor_lab.py prepare <資料夾>     匯出資料，2026-01-01 起全部切掉（約 1 分鐘）
   python research_notes/factor_lab.py prepare-full <資料夾> 全時期版：自 2009-01-01 起（需本機 local_db/pre_ifrs_financials.csv、
                                                           pre2013_revenue.csv，見 pre_ifrs_financials.py／pre2013_revenue.py）
+  加 --refresh：連網重查配股入帳日並更新 share_delivery_snapshot.json（只在本機；平常一律讀存檔、不連網）
 之後在暫存腳本使用：
   import sys; sys.path.insert(0, 'research_notes'); import factor_lab as L
   lab = L.Lab(r'<資料夾>')                       # 需要 cargo；RB_EXE 可指定已編譯的執行檔
@@ -31,6 +32,7 @@ END = pd.Timestamp('2025-12-31')          # 第一關最後一天；夜間研究
 YEARS = range(2015, 2026)
 COST = 0.003
 PLACEBO = 300
+DELIVERY = ROOT / 'research_notes' / 'share_delivery_snapshot.json'
 HEADER = ('name,max_hold,retention,tier1,tier2,c1,c2,c3,buffer,exp_min,exp_max,exp_aim,slip,shuffle_seed,'
           'v7,sr_top,sr_bot,sr_hi,sr_lo,age_s,age_m,sr_shuffle_seed')
 
@@ -74,7 +76,25 @@ def _full_period(out):
     return db
 
 
-def prepare(out, full=False):
+def _delivery(refresh=False):
+    """配股入帳日改讀存檔，不連網（雲端連證交所／櫃買會被擋，重試要等十幾分鐘）。refresh=True：連網重建存檔。"""
+    import v5_engine.share_delivery as SD
+    live = SD.resolve_deliveries
+
+    def resolve(events, registered, cutoff, **k):
+        if refresh:
+            rec, st = live(events, registered, cutoff, **k)
+            if st['status'] != 'PASS' and not all(s['ok'] for s in st['sources']):
+                raise SystemExit('配股公告有來源抓不到，存檔不更新')
+            DELIVERY.write_text(json.dumps(dict(as_of=st['as_of'], events=rec), ensure_ascii=False, indent=0, default=str) + '\n', encoding='utf-8')
+            return rec, st
+        d = json.loads(DELIVERY.read_text(encoding='utf-8'))
+        return d['events'], dict(as_of=d['as_of'], status='SNAPSHOT', registered=len(d['events']))
+    if refresh or DELIVERY.exists():
+        SD.resolve_deliveries = resolve
+
+
+def prepare(out, full=False, refresh=False):
     out = Path(out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     os.chdir(ROOT)
@@ -83,6 +103,7 @@ def prepare(out, full=False):
     import export_data as X
     import v5_engine.market as M
     import v5_engine.simulation as S
+    _delivery(refresh)
     box = {}
     load = M.load_market
 
@@ -488,7 +509,7 @@ class Lab:
 
 
 if __name__ == '__main__':
-    if len(sys.argv) == 3 and sys.argv[1] in ('prepare', 'prepare-full'):
-        prepare(sys.argv[2], full=sys.argv[1] == 'prepare-full')
+    if len(sys.argv) in (3, 4) and sys.argv[1] in ('prepare', 'prepare-full') and sys.argv[3:] in ([], ['--refresh']):
+        prepare(sys.argv[2], full=sys.argv[1] == 'prepare-full', refresh=bool(sys.argv[3:]))
     else:
         raise SystemExit(__doc__)
