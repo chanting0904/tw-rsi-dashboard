@@ -21,6 +21,7 @@ for y in range(2009, 2020):
     if y <= 2017: con.executemany('insert or ignore into app values(?,?,?)', [(r[0].strip(), r[1], iso(r[-1])) for r in rows('app', y) if len(r) >= 6 and re.fullmatch(r'\d{4}', r[0].strip())])
     con.executemany('insert or ignore into listed values(?,?,?)', [(r[1].strip(), r[2], iso(r[3])) for r in rows('list', y) if len(r) >= 4])
     con.commit()
+con.execute("update listed set date='2017-04-19' where code='6472'"); con.commit()  # 櫃買名單把送件日誤植為掛牌日
 ls = dict(con.execute('select code,date from listed')); job = []
 for c, d in con.execute('select code,date from app order by date').fetchall():
     a = dt.date.fromisoformat(d); e = dt.date.fromisoformat(ls[c]) if c in ls and ls[c] > d else a + dt.timedelta(days=480)
