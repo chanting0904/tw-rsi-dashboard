@@ -59,6 +59,19 @@ def bootstrap(cache, directory):
                 pass
 
 
+def fill_blank_deadlines(deadlines):
+    """期限表對部分已下市公司整欄空白，原本會丟掉整檔財報，只漏掉後來消失的公司（倖存者偏差）。
+
+    整欄空白者改用同一季多數公司的期限；有任何一季期限的公司維持原樣。
+    """
+    deadlines = deadlines.apply(pd.to_datetime)
+    blank = deadlines.columns[deadlines.isna().all()]
+    if len(blank):
+        usual = deadlines.apply(lambda row: row.mode().iloc[0] if row.notna().any() else pd.NaT, axis=1)
+        deadlines = deadlines.assign(**{code: usual for code in blank})[deadlines.columns]
+    return deadlines
+
+
 class MarketStore:
     def __init__(self, root):
         self.directory = Path(root) / 'local_db'
@@ -115,7 +128,7 @@ class MarketStore:
         keys = self.base('etl:financial_statements_deadline')
         columns = values.columns.intersection(keys.columns)
         values = values[columns]
-        dates = keys.reindex(values.index)[columns].unstack()
+        dates = fill_blank_deadlines(keys.reindex(values.index)[columns]).unstack()
         flat = values.unstack()
         joined = pd.DataFrame({'value': flat.values, 'available': pd.to_datetime(dates.values)}, index=flat.index).reset_index()
         joined.columns = ['code', 'period', 'value', 'available']

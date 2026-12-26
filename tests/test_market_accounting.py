@@ -169,6 +169,16 @@ class OfficialStatusTests(unittest.TestCase):
             self.assertEqual(result,snapshot)
             write.assert_not_called()
 
+    def test_reused_stock_code_is_not_treated_as_delisted(self):
+        """2301：光寶電子 2002 年下市後代號由光寶科沿用；剛終止、將終止與已離開名單的公司仍須視為下市。"""
+        def status(listed, listing, delisting, day='2026-10-16'):
+            events = [dict(code='2301', effective_date=listing, status='TRADABLE', label='上市櫃', name='光寶科'),
+                      dict(code='2301', effective_date=delisting, status='DELISTED', label='終止上市', name='光寶電子')]
+            return status_at(SimpleNamespace(security_status={'checked_for': '2026-10-16', 'listed': listed, 'events': events}), '2301', day)['status']
+        self.assertEqual(status({'2301': {}}, '1995-11-17', '2002-11-04'), 'TRADABLE')
+        self.assertEqual(status({'2301': {}}, '1995-11-17', '2026-10-01'), 'DELISTED')
+        self.assertEqual(status({}, '1995-11-17', '2002-11-04'), 'DELISTED')
+
     def test_roc_date_parser(self):
         for day in ['1151016','115/10/16','2026-10-16','20261016']:
             self.assertEqual(date_string(day),'2026-10-16')

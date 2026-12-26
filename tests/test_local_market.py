@@ -46,6 +46,17 @@ class OfficialInputTests(unittest.TestCase):
                 self.assertEqual(requests,[])
             store.close()
 
+    def test_companies_without_any_deadline_keep_their_reports(self):
+        """期限表整欄空白的已下市公司不可整檔消失；只要有一季期限就維持原樣。"""
+        from v5_engine.market_store import fill_blank_deadlines
+        day, later = pd.Timestamp('2016-05-15'), pd.Timestamp('2016-08-14')
+        table = pd.DataFrame({'1101': [day, later], '1102': [day, later], '1103': [pd.NaT, later], '6554': [pd.NaT, pd.NaT]},
+                             index=['2016-Q1', '2016-Q2'])
+        filled = fill_blank_deadlines(table)
+        self.assertEqual(list(filled['6554']), [day, later])
+        self.assertTrue(pd.isna(filled.at['2016-Q1', '1103']))
+        self.assertEqual(list(filled.columns), list(table.columns))
+
     def test_historical_stock_name_labels_normalize_before_matching_actions(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'local_db'

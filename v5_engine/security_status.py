@@ -184,13 +184,28 @@ def manual_events():
     return result
 
 
+def drop_reused_code_delistings(snapshot):
+    """代號被新公司沿用時，舊公司的終止上市不能套到現在的公司（例：2301 光寶電子 2002 年下市，代號由光寶科沿用）。
+
+    判斷：代號仍在官方上市櫃名單、名單上的上市日早於終止日，且終止日距今已超過 30 天，兩份官方資料互相矛盾，
+    只可能是舊公司的紀錄。剛終止或已公告將終止的公司不受影響。
+    """
+    events, listed = snapshot.get('events', []), snapshot.get('listed', {})
+    if not snapshot.get('checked_for'):
+        return events
+    cutoff = (pd.Timestamp(snapshot['checked_for']) - pd.Timedelta(days=30)).strftime('%Y-%m-%d')
+    since = {e['code']: e['effective_date'] for e in events if e.get('label') == '上市櫃'}
+    return [e for e in events if not (e['status'] == 'DELISTED' and e['code'] in listed
+                                      and since.get(e['code'], '9999') <= e['effective_date'] < cutoff)]
+
+
 def events_by_code(ctx):
     snapshot = getattr(ctx, 'security_status', None)
     cached = getattr(ctx, '_security_event_index', None)
     if cached is not None and cached[0] is snapshot:
         return cached[1]
     result = {}
-    for event in manual_events()+(snapshot or {}).get('events', []):
+    for event in manual_events()+drop_reused_code_delistings(snapshot or {}):
         result.setdefault(event['code'], []).append(event)
     for events in result.values():
         events.sort(key=lambda e: (e['effective_date'], e.get('effective_time', '000000'),
