@@ -192,7 +192,7 @@
         const rows=[...plan.rows].filter(r=>r.current||r.target).sort(byRank);
         renderGroupedRows(rows);
         renderOverview(plan,rows);const note=remainderNote(current,capital,broker,!!added);
-        if(plan.source==='actual')$('weekly-capital-basis').textContent='本週 '+plan.date+'；'+(remainder?'✅ 補單：依你 '+(actual.at?actual.at.slice(5).replace('T',' '):'之前')+' 填的持股，只列照 '+money(capital)+' 那份還沒成交的股數。'+remainderWarnings(plan.rows,goal):'✅ 原有股數用你輸入的實際持股。'+(overfull?'⚠ 手上股票比原計畫多，已重新計算整份：打錯的話請改正再算；沒有打錯、要照這份下單，請按「我照這份下單」。':beforeFill(current,broker,actual.at)?'⚠ 這是下單前填的持股；要補單，請先在下方填成交後的持股，再按「用實際持股計算」。':estimated(current,broker,actual.at)?'⚠ 這次是重新計算，不是補單：之前那份的原有股數是推算的，也沒有按「我照這份下單」；請和當時的下單紀錄核對。':'')+(snapshot?.missing?.length?'⚠ 上週補單時沒有填 '+snapshot.missing.join('、')+'，請確認這次的股數有包含原有的部分。':''))+(outside.length?'⚠ '+outside.join('、')+' 不在本週策略資料，清單沒有列入，請看下方核對表。':'');
+        if(plan.source==='actual')$('weekly-capital-basis').textContent='本週 '+plan.date+'；'+(remainder?'✅ 補單：依你 '+(actual.at?actual.at.slice(5).replace('T',' '):'之前')+' 填的持股，只列照 '+money(capital)+' 那份還沒成交的股數。'+matchedSince(plan.rows,actual.at)+remainderWarnings(plan.rows,goal):'✅ 原有股數用你輸入的實際持股。'+(overfull?'⚠ 手上股票比原計畫多，已重新計算整份：打錯的話請改正再算；沒有打錯、要照這份下單，請按「我照這份下單」。':beforeFill(current,broker,actual.at)?'⚠ 這是下單前填的持股；要補單，請先在下方填成交後的持股，再按「用實際持股計算」。':estimated(current,broker,actual.at)?'⚠ 這次是重新計算，不是補單：之前那份的原有股數是推算的，也沒有按「我照這份下單」；請和當時的下單紀錄核對。':'')+(snapshot?.missing?.length?'⚠ 上週補單時沒有填 '+snapshot.missing.join('、')+'，請確認這次的股數有包含原有的部分。':''))+(outside.length?'⚠ '+outside.join('、')+' 不在本週策略資料，清單沒有列入，請看下方核對表。':'');
         else $('weekly-capital-basis').textContent=(actual?.stale&&!(plan.source==='saved'&&snapshot?.actual)?'⚠ 下方留有之前輸入的持股，但本週還沒確認，所以沒有採用；請核對後按「用實際持股計算」。':'')+'上週基準 '+plan.previousDate+' → 本週 '+plan.date+'；'+(plan.source==='saved'?(carried.choices.length>1?'✅ 原有股數接續這台瀏覽器上週用 '+money(snapshot.capital)+' 算出的股數。':'✅ 原有股數接續上週。')+(snapshot?.missing?.length?'⚠ 上週補單時沒有填 '+snapshot.missing.join('、')+'；如果還在手上，請在下方填實際持股再算，否則會列成新買。':'')+'上週有未成交的，請在下方更新實際持股。':'⚠ 注意：這台瀏覽器找不到上週用 '+money(plan.previousCapital)+' 算出的清單'+(savedWeek.length?'（上週資料已更新）':'')+'，原有股數是推算的，可能差幾股。請匯入上週的備份碼，或在下方輸入實際持股。');
         // 減資由上面的勾選框加回；其他停牌（例如拆股）沒有官方換股資料可先算，只提醒。
         const halted=rows.filter(r=>r.current&&!addback.some(x=>x.code===r.code)&&!['TRADABLE','OUTSIDE_TARGET',undefined].includes((current.actions||[]).find(a=>String(a.stock_code)===r.code)?.trading_status));
@@ -237,6 +237,11 @@
       if(!settled(current))return false;
       const mine=recorded(current.rebalance_date).find(x=>x.planned_at&&(x.input_capital===broker||x.capital===broker)),filled=mine?nextFill(mine.planned_at):'';
       return !settled(current,at)||(!!filled&&now()>=filled&&at<filled);
+    }
+    // 填完持股後又撮合過一次，清單還有要下的單：可能已經成交，提醒先更新。
+    function matchedSince(rows,at){
+      const next=typeof at==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(at)&&!Number.isNaN(Date.parse(at))?nextFill(at):'';
+      return next&&now()>=next&&rows.some(r=>r.change)?'⚠ 填完之後，'+next.slice(5).replace('T',' ')+' 又撮合過一次；那天有掛補單的話，請先更新持股再算。':'';
     }
     // 已過撮合，但同金額的那份是推算的、又沒標記，所以不能拿來補單。
     function estimated(current,broker,at){

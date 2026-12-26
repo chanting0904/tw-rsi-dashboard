@@ -653,7 +653,7 @@ HistoricalPerformance.init({perf:DATA.perf,onRange:renderMonthlyReturns});
   $("ext-mdd").textContent=Number(E.mdd).toFixed(2)+'%';
   $("ext-early").textContent=Number(E.cagr_2009_2014).toFixed(2)+'%';
   $("ext-period").textContent=E.start+' ～ '+E.end;
-  const head='<tr><th>年度</th>'+E.yearly.map(y=>'<th>'+y.year+'</th>').join('')+'</tr>';
+  const head='<tr><th>年度</th>'+E.yearly.map(y=>'<th>'+y.year+(String(y.year)===E.end.slice(0,4)&&E.end.slice(5)<'12-26'?'（至 '+E.end.slice(5)+'）':'')+'</th>').join('')+'</tr>';
   const ret='<tr><th>年報酬</th>'+E.yearly.map(y=>'<td class="'+cls(y.ret)+'">'+pct(y.ret)+'</td>').join('')+'</tr>';
   const dd='<tr><th>年內回撤</th>'+E.yearly.map(y=>'<td class="down">'+Number(y.mdd).toFixed(1)+'%</td>').join('')+'</tr>';
   $("ext-years").innerHTML=head+ret+dd;

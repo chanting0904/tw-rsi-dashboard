@@ -288,6 +288,16 @@ test('an over-held list replaces the plan only after it is marked as ordered',()
   const half={...again,1110:again['1110']+90};p=open(store,W1,W2,'2026-12-28',[],'15:05');p.type('order-holdings',lines(half));p.click('order-calc');assert.equal(p.error(),'');
   if(mark){assert.deepEqual(p.changed(),['1110']);assert.deepEqual(p.targets(),again);}else assert.match(p.$('weekly-capital-basis').textContent,/⚠/);}
 });
+test('a remainder list says so when another matching has passed since the holdings were typed',()=>{
+ const store={},real=firstWeek(store,[100000],{mark:100000})[100000],half=lines(cut(real,'1105',.5)),basis=p=>p.$('weekly-capital-basis').textContent;let p=open(store,W1,W2,'2026-12-24',[],'18:00');p.type('order-holdings',half);p.click('order-calc');assert.deepEqual(p.changed(),['1105']);assert.doesNotMatch(basis(p),/⚠/);
+ const again=(day,time)=>{p=open(store,W1,W2,day,[],time);p.click('cap-apply');assert.deepEqual(p.changed(),['1105']);return basis(p);};
+ assert.doesNotMatch(again('2026-12-24','22:00'),/⚠/);assert.doesNotMatch(again('2026-12-25','14:00'),/⚠/);assert.match(again('2026-12-25','15:00'),/✅ 補單.*⚠ 填完之後，12-25 14:30 又撮合過一次/);
+ p.type('order-holdings',lines(real));p.click('order-calc');assert.deepEqual(p.changed(),[]);assert.doesNotMatch(basis(p),/⚠/);p=open(store,W1,W2,'2026-12-29',[],'15:00');p.click('cap-apply');assert.deepEqual(p.changed(),[]);assert.doesNotMatch(basis(p),/⚠/);
+});
+test('a damaged typing time does not hide the remainder list',()=>{
+ for(const at of ['garbage','2026-12-99T18:00','2026/12/25 18:00']){const store={},real=firstWeek(store,[100000],{mark:100000})[100000];let p=open(store,W1,W2,'2026-12-24',[],'18:00');p.type('order-holdings',lines(cut(real,'1105',.5)));p.click('order-calc');
+  const key='v6_order_holdings_confirmed',saved=JSON.parse(store[key]);store[key]=JSON.stringify({...saved,at});p=open(store,W1,W2,'2026-12-25',[],'15:00');p.click('cap-apply');assert.equal(p.error(),'',at);assert.ok(Object.keys(p.targets()).length);}
+});
 test('fills outside the range of the plan are questioned',()=>{
  const store={},real=firstWeek(store,[100000],{holdings:'1101 60\n1102 60',mark:100000})[100000],p=open(store,W1,W2,'2026-12-28');p.type('order-holdings',lines({...real,1103:real['1103']+40}));p.click('order-calc');
  assert.match(p.$('weekly-capital-basis').textContent,/測試1103 填 .*請確認有沒有打錯/);p.type('order-holdings',lines(cut(real,'1105',.5)));p.click('order-calc');assert.doesNotMatch(p.$('weekly-capital-basis').textContent,/⚠/);

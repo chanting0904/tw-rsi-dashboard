@@ -124,6 +124,15 @@ test('changing either year redraws both charts and sends the same range to the m
   assert.equal(f.ranges.length, 3);
 });
 
+test('a range shorter than a year shows the return but no annualised figure', () => {
+  const early = structuredClone(sample); early.nav = [...early.nav.map(row => [...row]), ['2026-01-05', early.nav.at(-1)[1] * 1.01], ['2026-01-09', early.nav.at(-1)[1] * 1.03]];
+  const f = fixture({perf: early});
+  for (const id of ['pc-y1', 'pc-y0']) { f.element(id).value = '2026'; f.element(id).dispatch('change'); }
+  assert.equal(f.element('pc-years').textContent, '未滿一年'); assert.equal(f.element('pc-cagr').textContent, '—'); assert.match(f.element('pc-ret').textContent, /3\.00/);
+  for (const id of ['pc-y0', 'pc-y1']) { f.element(id).value = '2024'; f.element(id).dispatch('change'); }
+  assert.match(f.element('pc-years').textContent, /1\.0 年/); assert.match(f.element('pc-cagr').textContent, /%/);
+});
+
 test('return-view chart remains a percentage curve when capital changes', () => {
   const f = fixture();
   f.element('pc-view').value = 'return'; f.element('pc-view').dispatch('change');

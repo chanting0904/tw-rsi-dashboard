@@ -188,11 +188,12 @@
       text('pc-start', money(result.invested));
       text('pc-start-date', adding ? '含每月加碼 ' + times + ' 次' : result.basisDate + ' 起');
       colored('pc-ret', percent(result.returnRate), result.returnRate);
-      text('pc-years', result.years.toFixed(1) + ' 年');
+      const partial = result.years < 0.98;   // 未滿一年不換算年化（完整年度最短約 0.986 年）
+      text('pc-years', partial ? '未滿一年' : result.years.toFixed(1) + ' 年');
       colored('pc-profit', money(result.profit), result.profit);
       text('pc-flow-note', result.withdrawn ? '含已提領 ' + money(result.withdrawn) : '');
       text('pc-end', money(result.endAsset)); text('pc-end-date', '截至 ' + result.endDate);
-      if (result.cagr === null) { text('pc-cagr', '—'); $('pc-cagr').className = 'v'; }
+      if (partial || result.cagr === null) { text('pc-cagr', '—'); $('pc-cagr').className = 'v'; }
       else colored('pc-cagr', percent(result.cagr), result.cagr);
       text('pc-mdd', percent(result.mdd));
       text('pc-range', result.depletedDate ? '資產在 ' + result.depletedDate + ' 提領完畢。' : '');

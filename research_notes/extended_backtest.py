@@ -66,7 +66,7 @@ def main(end=None):
         start=str(nav.index[0].date()), end=str(nav.index[-1].date()), start_capital=float(cfg.start_capital),
         final_nav=round(float(nav.iloc[-1])), cagr=round(((nav.iloc[-1] / cfg.start_capital) ** (365.25 / days) - 1) * 100, 2),
         mdd=round(float((nav / peak - 1).min()) * 100, 2), cagr_2009_2014=round(span(2009, 2014), 2),
-        yearly=yearly, nav=[[str(d.date()), round(float(v))] for d, v in monthly.items()],
+        yearly=yearly, nav=[[str(min(d, nav.index[-1]).date()), round(float(v))] for d, v in monthly.items()],
         skipped_events=skipped,
         caveats=['規則與正式 V6 相同，只把起點提前到 2009；正式回測、績效與持股仍以 2015 年起為準。',
                  '2009～2014 部分官方資料（配股入帳日、上櫃公司下櫃名單、少數除權明細）網路上查不到，這段結果準確度較 2015 年後低。',
