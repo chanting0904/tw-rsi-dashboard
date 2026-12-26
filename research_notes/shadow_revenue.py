@@ -63,12 +63,12 @@ def load_adx_market(M, config):
     if src.count(b) != 1:
         raise SystemExit("引擎出場條件程式已變更，影子紀錄需更新：" + b)
     src = src.replace(b, b + f"""
-    _up = high.diff(); _dn = -low.diff()
-    _pdm = _up.where((_up > _dn) & (_up > 0), 0.0); _mdm = _dn.where((_dn > _up) & (_dn > 0), 0.0)
+    _up = high.diff(); _dn = -low.diff(); _tol = close * 1e-9   # 相等時不受還原價小數誤差影響（N97，2026-12-26）
+    _pdm = _up.where((_up - _dn > _tol) & (_up > _tol), 0.0); _mdm = _dn.where((_dn - _up > _tol) & (_dn > _tol), 0.0)
     _w = lambda x: x.ewm(alpha=1/{ADX_N}, min_periods={ADX_N}, adjust=False).mean()
     _atr = _w(tr); _pdi = 100*_w(_pdm)/_atr; _mdi = 100*_w(_mdm)/_atr
     _adx = _w(100*(_pdi-_mdi).abs()/(_pdi+_mdi))
-    _weak = ((_adx.shift(1) < {ADX_TH}) & (close.shift(1) < close.rolling({ADX_MA}).mean().shift(1))).fillna(False)
+    _weak = ((_adx.shift(1) < {ADX_TH}) & ((close.rolling({ADX_MA}).mean() - close).shift(1) > _tol.shift(1))).fillna(False)
     globals()['_ADX_WEAK'] = _weak
     sellA = sellA | _weak""")
     ns = dict(M.__dict__)
