@@ -31,7 +31,8 @@ test('current retry state blocks previous plan reuse',()=>assert.equal(weeklyCap
 test('a plan older than one weekly cycle cannot be reused',()=>assert.equal(weeklyCapitalReady(confirmed,'2026-10-27',readyStatus),false));
 test('unvalidated close is never usable for a remainder order',()=>assert.equal(weeklyCapitalReady({...confirmed,sig_validated:false},'2026-10-19',readyStatus),false));
 
-test('positive pending rights are shown separately so the capital total reconciles',()=>{const f=fixture();f.result.reservedAssets=118;f.$('cap-previous').value=f.$('cap').value='100000';f.click();assert.match(f.$('preview-result-note').textContent,/待領權益 118/);});
+test('positive pending rights are shown separately so the capital total reconciles',()=>{const f=fixture();f.result.bandReached=true;f.result.reservedAssets=118;f.$('cap-previous').value=f.$('cap').value='100000';f.click();assert.equal(f.$('preview-result-note').textContent,'另有待領權益 118');});
+test('the summary note only speaks up when the 90% allocation band is missed',()=>{for(const reached of [true,false]){const f=fixture();f.result.bandReached=reached;f.$('cap-previous').value=f.$('cap').value='100000';f.click();assert.equal(f.$('preview-result-note').textContent,reached?'':'配置未達 90%，差額保留現金');}});
 
 test('every amount tried for a week is kept so next week finds the one actually used',()=>{
  const week={rebalance_date:'2026-10-16',actions:[]},f=fixture({data:{sig_validated:true,previous_capital_signal:{rebalance_date:'2026-10-08'},capital_signal:week}});
@@ -197,4 +198,19 @@ test('next week the holdings box shows post-trade shares, never the old pre-trad
  vm.createContext(scope);for(const file of ['weekly_capital_ui.js','order_planner_ui.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'..',file),'utf8'),scope);
  const api=scope.initOrderPlanner({data:{rebal_date:'2026-10-23',previous_capital_signal:{rebalance_date:'2026-10-16'},order_quotes:{}},money:String,getCapital:()=>1,getTargets:()=>null});
  assert.equal($('order-holdings').value,'1102 46');assert.equal(api.getActual(true).stale,true);
+});
+test('the order table states the quote date once and flags only prices older than the newest batch',()=>{
+ const node=()=>({value:'',textContent:'',hidden:false,children:[],listeners:{},style:{},addEventListener(k,v){this.listeners[k]=v;},setAttribute(){},appendChild(x){this.children.push(x);return x;},replaceChildren(){this.children=[];},
+  createTHead(){return this.appendChild(node());},createTBody(){return this.appendChild(node());},insertRow(){return this.appendChild(node());},insertCell(){return this.appendChild(node());}});
+ const text=n=>n.textContent+n.children.map(text).join('｜'),render=dates=>{
+  const elements={},$=id=>elements[id]??=node(),scope={document:{getElementById:$,createElement:node},localStorage:{getItem:()=>null,setItem(){},removeItem(){}},OrderPlanner:require('../order_planner.js')};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../order_planner_ui.js'),'utf8'),scope);
+  const quotes=Object.fromEntries(Object.entries(dates).map(([code,date])=>[code,{name:code,price:100,date,status_date:'2026-12-24',tradable:true}]));
+  const rows=Object.keys(dates).map(code=>({code,name:code,quantity:10}));
+  scope.initOrderPlanner({data:{sig_date:'2026-12-23',rebal_date:'2026-12-24',order_quotes:quotes,buy_fee:.000399,sell_fee:.000399,sell_tax:.003,minimum_commission:1},money:String,getCapital:()=>100000,getTargets:()=>rows,onHoldings(){}});
+  $('order-holdings').value=Object.keys(dates).map(code=>code+' 1').join('\n');$('order-calc').listeners.click();assert.equal($('order-error').textContent,'');const table=$('order-table');return {head:text(table.children[0]),body:text(table.children[1]),error:$('order-error').textContent};
+ };
+ const mixed=render({'2033':'2026-12-24','6199':'2026-12-23'});
+ assert.equal(mixed.error,'');assert.match(mixed.head,/行情 2026-12-24/);assert.equal((mixed.body.match(/⚠ 行情/g)||[]).length,1);assert.match(mixed.body,/⚠ 行情 2026-12-23/);
+ const same=render({'2033':'2026-12-23','6199':'2026-12-23'});assert.match(same.head,/行情 2026-12-23/);assert.doesNotMatch(same.body,/⚠/);
 });

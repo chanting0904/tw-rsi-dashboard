@@ -42,8 +42,10 @@
           commissionRate:data.buy_fee,minimum:data.minimum_commission,saleTax:data.fee_model?.stock_sale_tax??.003});
         lastSides=Object.fromEntries(plan.rows.map(r=>[r.code,r.side]));
         const table=$('order-table');table.replaceChildren();
+        // 價格日期只在標題寫一次；個別股票缺漏或比最新一批舊，才在該列提醒。
+        const latest=[...Object.values(data.order_quotes||{}).map(q=>q.date),...plan.rows.map(r=>r.price_date)].filter(Boolean).sort().at(-1)||'';
         const head=table.createTHead().insertRow();
-        for(const label of ['股票','動作','這次買賣股數','目前 → 目標','建議掛單限價','資金試算價（可修改）','預估扣款／淨入款']){const th=document.createElement('th');th.textContent=label;head.appendChild(th);}
+        for(const label of ['股票','動作','這次買賣股數','目前 → 目標','建議掛單限價（±1%）','資金試算價（可修改'+(latest?'，行情 '+latest:'')+'）','預估扣款／淨入款']){const th=document.createElement('th');th.textContent=label;head.appendChild(th);}
         const body=table.createTBody();
         const sorted=plan.rows.filter(r=>r.current||r.target).sort((a,b)=>({SELL:0,BUY:1,HOLD:2}[a.side]-{SELL:0,BUY:1,HOLD:2}[b.side])||a.code.localeCompare(b.code));
         for(const row of sorted){
@@ -53,7 +55,6 @@
           const limit=tr.insertCell();
           if(row.side!=='HOLD'&&Number.isFinite(row.suggested)){
             limit.textContent=String(row.suggested);
-            const hint=document.createElement('div');hint.className='note';hint.textContent=row.side==='BUY'?'基準價＋1%':'基準價－1%';limit.appendChild(hint);
           }else limit.textContent='—';
           const cell=tr.insertCell();
           if(row.side!=='HOLD'){
@@ -61,7 +62,8 @@
             input.setAttribute('aria-label',row.code+' 委託價');input.value=Number.isFinite(row.price)&&row.price>0?row.price:'';
             input.addEventListener('change',()=>{prices[row.code]=input.value===''?null:Number(input.value);render();});cell.appendChild(input);
           }else cell.textContent='—';
-          const note=document.createElement('div');note.className='note';note.textContent='行情 '+(row.price_date||'缺漏')+'｜狀態核對 '+(row.status_date||'缺漏');cell.appendChild(note);
+          const stale=date=>!date||(!!data.sig_date&&date<data.sig_date);
+          if(stale(row.price_date)||row.price_date<latest||stale(row.status_date)){const note=document.createElement('div');note.className='note';note.textContent='⚠ 行情 '+(row.price_date||'缺漏')+'｜狀態核對 '+(row.status_date||'缺漏');cell.appendChild(note);}
           if(row.prepay){const flag=document.createElement('div');flag.className='note';flag.style.color='#ffca78';flag.textContent='⚠ '+row.prepay.label+'（'+row.prepay.start+'～'+row.prepay.end+'）：下單即扣全額';cell.appendChild(flag);}
           tr.insertCell().textContent=row.issues.length?row.issues.join('；'):row.side==='BUY'?money(row.amount+row.fee):row.side==='SELL'?money(row.amount-row.fee):'—';
         }
@@ -73,8 +75,7 @@
         if(!plan.complete){text.push('有缺價或交易狀態未確認的項目，上述僅為已可估項目的小計；整份資金檢查尚未通過。');summary.className='warnbox';}
         else if(!plan.budgetComplete){text.push('部分現有持股缺少行情，無法核對總資金；請等待報價補齊。');summary.className='warnbox';}
         else{
-          text.push('本次總資金以網頁輸入的 '+money(plan.capital)+' 為準。');
-          text.push(plan.withinCapital?'總資金檢查通過：假設清單全部成交，調倉及費用未超過輸入總資金，預估剩餘 '+money(plan.budgetBalance)+'。':plan.netCash<0?'輸入總資金少於目前持股估值，請確認輸入總資金或當次持股。':'委託價壓力估算超出總資金 '+money(-plan.budgetBalance)+'；請調整價格或減少買進股數。');
+          text.push(plan.withinCapital?'總資金足夠，全部成交後預估剩餘 '+money(plan.budgetBalance)+'。':plan.netCash<0?'輸入總資金少於目前持股估值，請確認輸入總資金或當次持股。':'委託價壓力估算超出總資金 '+money(-plan.budgetBalance)+'；請調整價格或減少買進股數。');
           if(!plan.withinCapital)summary.className='warnbox';
         }
         if(prepayRows.length)summary.className='warnbox';

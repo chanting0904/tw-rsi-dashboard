@@ -70,7 +70,8 @@ for a in SIG.get("actions", []):
         sells.append({"code": a["stock_code"], "name": a["stock_name"], "pool": a["channel"],
                       "reason": a["reason"], "shares": a["sell_shares"],
                       "amount": a["estimated_sell_amount"], "price": a["price"],
-                      "current_weight": a.get("current_weight", 0), "rank": a.get("rank")})
+                      "current_weight": a.get("current_weight", 0), "rank": a.get("rank"),
+                      "price_kind": a.get("price_kind", "CLOSE")})
         continue
     quote_date = a.get('price_date') or SIG.get('price_basis_date', SIG.get('rebalance_date'))
     minimum_quote_date=max(a.get('price_valid_from') or '',quote_date or '')
@@ -220,7 +221,7 @@ HTML = """<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>V5.0.0｜天穹紅蓮三重脈衝時空追擊者 V6（RSI 單一選股策略）</title>
+<title>天穹紅蓮三重脈衝時空追擊者</title>
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <style>
 __DASHBOARD_CSS__
@@ -230,13 +231,9 @@ __DASHBOARD_CSS__
 <script>__INTRO_UI_JS__</script>
 <div class="wrap">
   <header>
-    <h1><svg class="brand-mark" viewBox="0 0 36 36" aria-hidden="true"><path d="M18 5c4.6 5 6.6 9.800 6.600 14.200S22 27.400 18 30c-4-2.600-6.600-6.400-6.600-10.800S13.400 10 18 5Z" fill="#ff5c5c"/><path d="M4 13.500c4.700.4 8.300 2.500 10.300 6 1.700 3 2.300 6.500 3.700 10.500-9-.6-14-6.600-14-16.500Z" fill="#c9283f"/><path d="M32 13.500c-4.700.4-8.300 2.500-10.300 6-1.700 3-2.300 6.500-3.700 10.500 9-.6 14-6.600 14-16.500Z" fill="#c9283f"/></svg><span>天穹紅蓮三重脈衝時空追擊者 <small>V5.0.0 模擬｜RSI 單一選股策略</small></span></h1>
-    <div class="meta">
-      策略版本：<b>V5.0.0</b>｜最近調倉日：<b id="m-rebal"></b><br>
-      股價更新：<b id="m-px"></b>（每日收盤）
-    </div>
+    <h1><svg class="brand-mark" viewBox="0 0 36 36" aria-hidden="true"><path d="M18 5c4.6 5 6.6 9.800 6.600 14.200S22 27.400 18 30c-4-2.600-6.600-6.400-6.600-10.800S13.400 10 18 5Z" fill="#ff5c5c"/><path d="M4 13.500c4.700.4 8.300 2.500 10.300 6 1.700 3 2.300 6.500 3.700 10.500-9-.6-14-6.600-14-16.500Z" fill="#c9283f"/><path d="M32 13.500c-4.700.4-8.300 2.500-10.300 6-1.700 3-2.300 6.500-3.700 10.500 9-.6 14-6.600 14-16.500Z" fill="#c9283f"/></svg><span>天穹紅蓮三重脈衝時空追擊者</span></h1>
   </header>
-<div class="version-panel"><div><div class="version-title">本週調倉 <span class="version-chip" id="preview-version"></span></div><div class="version-sub"><span class="ready-label" id="preview-ready-label">本週計畫已完成</span> · 核對版本與股數</div></div><div class="version-date">調倉日 <strong id="preview-rebalance"></strong><br>資料基準 <strong id="preview-basis"></strong></div></div>
+<div class="version-panel"><div><div class="version-title">本週調倉</div><div class="version-sub"><span class="ready-label" id="preview-ready-label">本週計畫已完成</span></div></div><div class="version-date">調倉日 <strong id="preview-rebalance"></strong><br>資料基準 <strong id="preview-basis"></strong></div></div>
 <div class="version-update" id="preview-update-notice" hidden role="alert"><strong id="preview-update-title"></strong><p id="preview-update-text"></p><button id="preview-update-dismiss" type="button">收起提醒</button></div>
 
 
@@ -244,7 +241,7 @@ __DASHBOARD_CSS__
   <div id="freshnessbox" class="freshnessbox" role="status" aria-live="polite"><b id="weekly-title">正在確認本週狀態</b><span id="weekly-detail" class="status-detail"></span></div>
 
 
-<section class="result-overview"><h2>本次調倉摘要 <small>依你輸入的兩週總資金計算</small></h2><div class="result-metrics"><div class="result-metric buy"><label>買進／加碼</label><strong id="preview-buy-count">—</strong></div><div class="result-metric sell"><label>賣出／減碼</label><strong id="preview-sell-count">—</strong></div><div class="result-metric"><label>調整後股票倉位</label><strong id="preview-exposure">—</strong></div><div class="result-metric cash"><label>預估剩餘資金</label><strong id="preview-cash">—</strong></div></div><p id="preview-result-note" class="result-note">輸入兩週總資金後，查看這次需要買賣的股數。</p></section>
+<section class="result-overview"><h2>本次調倉摘要</h2><div class="result-metrics"><div class="result-metric buy"><label>買進／加碼</label><strong id="preview-buy-count">—</strong></div><div class="result-metric sell"><label>賣出／減碼</label><strong id="preview-sell-count">—</strong></div><div class="result-metric"><label>調整後股票倉位</label><strong id="preview-exposure">—</strong></div><div class="result-metric cash"><label>預估剩餘資金</label><strong id="preview-cash">—</strong></div></div><p id="preview-result-note" class="note"></p></section>
 <section class="capital-panel">
     <h2>總資金（持股市值＋現金）</h2>
     <div class="capbar">
@@ -258,65 +255,36 @@ __DASHBOARD_CSS__
       <div id="addback-help" class="note"></div>
       <div id="addback-note" class="note" role="status"></div>
     </div>
-    <details class="capital-explanation"><summary>資金怎麼填？調倉規則說明</summary><div class="note">只靠總資金無法反推你的真實股數，第一次請在下方輸入實際持股（上週可留空），之後同一台瀏覽器會自動接續上週調整後的股數，與上週總資金填多少無關。兩週金額都由你手動輸入，均指「股票市值＋現金」，不是累計投入。<b>本週總資金請填資料基準日收盤時的總資產；調倉後要補未成交的部分時，維持原本的金額，不要改填現在的總資產。</b>同一週可以用不同金額試算；決定下單後請在那份清單按「我照這份下單」，下週就會接續那份的股數。續抱股原則上不動；退出、新買、100%差距門檻及90～95%倉位修復才調整。不需輸入交割款。回測已採用相同防買回調倉規則；績效以固定初始資金複利計算，不包含你個人的加減資金。<br>下方「買賣清單」才是兩週資金試算結果；展開的模型資料是參考，不是個人下單清單。</div></details>
+    <details class="capital-explanation"><summary>資金怎麼填？</summary><div class="note">・填資料基準日收盤的總資產（股票市值＋現金）。<br>・<b>補單時維持原本的金額</b>，不要改填現在的總資產。<br>・決定下單後按「我照這份下單」，下週會自動接續股數。<br>・第一次使用：先在下方輸入實際持股，上週總資金可留空。</div></details>
     <div id="cap-storage-note" class="note" role="status"></div>
 
   </section>
 
-  <section class="orders-panel"><div class="orders-heading"><h2>本週理論買賣清單</h2><span>琥珀色為減碼，綠色為全部賣出</span></div><div id="weekly-capital-error" class="note" role="status">請輸入兩週總資金，再按「計算本週買賣」。</div><div id="weekly-capital-results" hidden><div id="weekly-capital-summary" class="note"></div><div id="weekly-capital-basis" class="note basis-note"></div><div class="orders-actions"><button id="weekly-capital-ordered">我照這份下單</button><button id="weekly-capital-copy" class="ghost">複製買賣清單</button><button id="weekly-capital-tg" class="ghost">存到 Telegram</button><button id="weekly-capital-backup" class="ghost">複製備份碼</button><span id="weekly-capital-copy-note" class="note"></span></div><div id="weekly-capital-table"></div></div><details class="backup-import"><summary>換電腦或手機？貼上備份碼</summary><textarea id="weekly-capital-import-text" rows="3" placeholder="貼上 Telegram 裡的整段訊息，或「V5備份1:」開頭的備份碼"></textarea><button id="weekly-capital-import" class="ghost">匯入備份</button><div id="weekly-capital-import-note" class="note"></div></details><button id="weekly-capital-clear" class="ghost clear-records">清除理論股數紀錄</button></section>
+  <section class="orders-panel"><div class="orders-heading"><h2>本週買賣清單</h2></div><div id="weekly-capital-error" class="note" role="status">請輸入兩週總資金，再按「計算本週買賣」。</div><div id="weekly-capital-results" hidden><div id="weekly-capital-summary" class="note"></div><div id="weekly-capital-basis" class="note basis-note"></div><div class="orders-actions"><button id="weekly-capital-ordered">我照這份下單</button><button id="weekly-capital-copy" class="ghost">複製買賣清單</button><button id="weekly-capital-tg" class="ghost">存到 Telegram</button><button id="weekly-capital-backup" class="ghost">複製備份碼</button><span id="weekly-capital-copy-note" class="note"></span></div><div id="weekly-capital-table"></div></div><details class="backup-import"><summary>換電腦或手機？貼上備份碼</summary><textarea id="weekly-capital-import-text" rows="3" placeholder="貼上 Telegram 裡的整段訊息，或「V5備份1:」開頭的備份碼"></textarea><button id="weekly-capital-import" class="ghost">匯入備份</button><div id="weekly-capital-import-note" class="note"></div></details><button id="weekly-capital-clear" class="ghost clear-records">清除股數紀錄</button></section>
   <section>
-    <details id="order-planner"><summary>輸入實際持股：買賣清單改用你的真實股數計算（建議）</summary>
-      <div class="note">每行輸入「股票代號 股數」或「名稱 股數」，例如 2033 100 或 大世科 71；單位是股，不是張。目前沒有持股請填「空手」。<b>請輸入完整、已可交易的持股；待領配股不要算入。</b>按「計算」後會記在這台裝置的瀏覽器，下次打開自動帶入；不會上傳或寫回模擬持倉，按「清除當次資料」即刪除。</div>
+    <details id="order-planner"><summary>輸入實際持股</summary>
+      <div class="note">有未成交或股數不同時，在這裡填<b>全部</b>持股，每行一檔（單位是股）；沒有持股填「空手」。待領配股不要算入。</div>
       <label for="order-holdings">當次持股</label><textarea id="order-holdings" class="order-input" placeholder="大世科 71&#10;2412 104"></textarea>
       <div class="order-controls">
         <label for="order-mode">委託價格</label><select id="order-mode"><option value="stress">買進＋10%／賣出－10%估算</option><option value="reference">依頁面基準行情</option></select>
         <button id="order-calc">用實際持股計算</button><button id="order-clear" class="ghost">清除當次資料</button>
       </div>
-    <div class="note"><b>如果有未成交，或實際股數與理論不同，請輸入全部券商持股；按下計算後，上方買賣清單也會一起改用實際股數。</b><br>輸入一次即可：若全部照清單成交，下週同一台瀏覽器會自動接續；有未成交時再回來更新（本週總資金維持原本的金額）。<b>前一天預約盤後零股，請用「資金試算價」的 ±10%（買進掛高、賣出掛低）</b>：盤後零股只在 14:30 用同一個價格撮合一次，掛漲停只是願意付的上限，不代表用漲停價買到。<b>「建議掛單限價」</b>是前一個交易日收盤價買進＋1%、賣出－1%，只給想限制價格的人參考；隔天股價常漲跌超過 1%，用它預約大約三分之一的單會掛不到。<b>台北市宣布下午停班時，盤後零股停止交易</b>，可先取消預約單、在 13:30 前改下盤中零股，或下一個交易日補單。<b>「資金試算價」</b>同時用來預留買進資金，可逐檔修改；±10% 是依基準價估算，<b>不是當日官方漲跌停價，也不保證成交</b>；除權息等情況會改變基準。掛單請以券商顯示的有效價格為準。<br>行情及交易狀態都有各自基準日，委託前請再確認當日狀態。只依上方輸入的總資金核對整份調倉是否超支，不需另填現金。請先填上方本週總資金；這裡與上方清單是同一份目標。資金檢查以清單全數成交為前提。</div>
+    <div class="note">・<b>前一天預約盤後零股：照「資金試算價」掛（買進＋10%、賣出－10%）</b>，實際可掛的價格以券商顯示為準。<br>・「建議掛單限價」只差 1%，隔天常掛不到，預約單不要用。<br>・台北市下午停班時盤後零股停止交易：改在 13:30 前下盤中零股，或下一個交易日補單。</div>
       <div id="order-error" class="note" role="alert"></div>
       <div id="order-results" hidden><div id="order-summary" class="note" role="status"></div><div class="order-controls"><button id="order-copy" class="ghost">複製買賣清單</button><span id="order-copy-note" class="note"></span></div><div style="overflow-x:auto"><table id="order-table"></table></div></div>
     </details>
     <div id="delivery-check-note" class="note"></div>
   </section>
 
-  <details id="model-reference"><summary>策略模型參考（不是本次個人下單清單）</summary>
-      <span class="cap-info">試算資金：<b id="cap-now"></b>｜配置後預估現金（<span id="cap-bufpct"></span>）：<b id="cap-cash"></b>｜整股預估投入：<b id="cap-invest"></b></span>
-    <div id="selectionnote" class="note"></div>
-    <div id="allocationnote" class="note"></div>
-    <details id="allocationdetails" class="note"><summary>查看配置差額：哪些股票少了多少</summary><div id="allocationrows" style="overflow-x:auto"></div></details>
-  <div class="cards" id="cards"></div>
-
-  <section>
-    <h2><span id="ops-title">最近一期模擬清單</span> <span class="tag">操作順序：先賣 → 減碼 → 買 → 加碼 → 持有</span></h2>
+  <details id="model-reference"><summary><span id="ops-title">策略模型參考</span></summary>
     <div id="ops"></div>
     <div id="restrictednote" class="note"></div>
     <details id="pendingbox" class="note" style="display:none"><summary id="pendingsummary"></summary><div id="pendingnote"></div></details>
-    <div class="note">此區只顯示共用模型的動作與權重，不另算個人股數。<b>你的原有股數、調整後股數與本次下單數，統一以上方「本週買賣清單」為準。</b></div>
-  </section>
-
-  <section>
-    <h2>持股與買賣明細 <span class="tag">V6 策略係數（入場排名分檔，整股權重依本金調整）</span></h2>
-    <div style="overflow-x:auto">
-    <table id="holdtbl">
-      <thead><tr>
-        <th>動作</th><th>代號</th><th>名稱</th><th>Rank</th>
-        <th>模型調整後權重</th><th>模型調整前權重</th><th>差</th><th>現價</th>
-      </tr></thead>
-      <tbody></tbody>
-    </table>
-    </div>
-    <div id="sellnote" class="note"></div>
-    <div class="note">動作說明：BUY=買入｜SELL=賣出｜REBALANCE_BUY=加碼｜REBALANCE_SELL=減碼｜HOLD=不動（買紅賣綠＝台股習慣）。<br>
-    此處權重屬於共用模型帳戶，不會隨你輸入的本金改變。個人資金試算另在上方計算。<br>
-    <b style="color:var(--warn)">加碼／減碼（REBALANCE）= 該檔持倉權重偏離目標超過策略的一般 100% 差距門檻，或整體倉位需要修復，才需要調</b>。舊持股減少一般加減碼；退出、新股加入、90～95% 倉位修復仍執行。<br>
-    系統未連接券商庫存；若有未成交，請在當次持股區填入完整實際持股，核對與上方目標的差額。</div>
-  </section>
 
   <section id="histsec" style="display:none">
-    <h2>歷史調倉週 <span class="tag">金額按目前本金估算</span></h2>
+    <h2>歷史調倉週</h2>
     <div class="capbar">
-      <label style="color:var(--dim); font-size:13px;">切換查看歷史週（僅顯示，不影響本週操作）：</label>
-      <select id="histsel"></select>
+      <select id="histsel" aria-label="選擇歷史調倉週"></select>
     </div>
     <div id="histview"></div>
   </section>
@@ -324,10 +292,10 @@ __DASHBOARD_CSS__
   </details>
 
   <section id="performance-section">
-    <h2><span id="p-ver-title">V6</span> 歷史績效互動計算器 <span class="tag">策略 <span id="p-ver"></span>｜全期 CAGR <span id="p-cagr" class="up"></span>｜全期 MDD <span id="p-mdd" class="down"></span></span></h2>
-    <p class="note perf-intro">輸入假設投入的本金、選擇年份，數字與下方圖表立即同步；此處與上方調倉資金分開。</p>
+    <h2>歷史績效互動計算器</h2>
     <div class="capbar perf-controls">
       <label for="pc-cap">回測本金</label><input type="number" id="pc-cap" min="1" step="10000" placeholder="例如：100000">
+      <label for="pc-monthly">每月加碼／減碼</label><div class="perf-flow"><select id="pc-flow" aria-label="每月加碼或減碼"><option value="in">加碼</option><option value="out">減碼</option></select><input type="number" id="pc-monthly" min="0" step="1000" inputmode="numeric" placeholder="0"></div>
       <label for="pc-y0">起始年</label>
       <select id="pc-y0"></select>
       <label for="pc-y1">結束年</label>
@@ -337,52 +305,40 @@ __DASHBOARD_CSS__
     </div>
     <div id="pc-range" class="perf-status" role="status" aria-live="polite"></div>
     <div class="cards perf-cards">
-      <div class="card"><div class="k">期初本金（投入）</div><div class="v" id="pc-start">—</div><div class="s" id="pc-start-date"></div></div>
-      <div class="card"><div class="k">累積報酬率</div><div class="v" id="pc-ret">—</div><div class="s" id="pc-years"></div></div>
-      <div class="card"><div class="k">總獲利</div><div class="v" id="pc-profit">—</div><div class="s">期末資產 − 期初本金</div></div>
+      <div class="card"><div class="k" id="pc-start-label">期初本金</div><div class="v" id="pc-start">—</div><div class="s" id="pc-start-date"></div></div>
       <div class="card"><div class="k">期末資產</div><div class="v" id="pc-end">—</div><div class="s" id="pc-end-date"></div></div>
-      <div class="card"><div class="k">CAGR（年化報酬）</div><div class="v" id="pc-cagr">—</div><div class="s">NAV 端點年化，非年度報酬相加</div></div>
-      <div class="card"><div class="k">區間最大回撤 MDD</div><div class="v down" id="pc-mdd">—</div><div class="s">區間內 NAV 重算</div></div>
+      <div class="card"><div class="k">總獲利</div><div class="v" id="pc-profit">—</div><div class="s" id="pc-flow-note"></div></div>
+      <div class="card"><div class="k">累積報酬率</div><div class="v" id="pc-ret">—</div><div class="s" id="pc-years"></div></div>
+      <div class="card"><div class="k">年化報酬</div><div class="v" id="pc-cagr">—</div></div>
+      <div class="card"><div class="k">最大回撤</div><div class="v down" id="pc-mdd">—</div></div>
     </div>
     <div class="perf-plot">
-      <div class="perf-chart-heading"><div><h3>模擬資產走勢</h3><span id="pc-chart-period"></span></div><label class="perf-view">顯示<select id="pc-view"><option value="asset">資產金額</option><option value="return">累積報酬 %</option></select></label></div>
-      <div id="pc-chart-end" class="perf-chart-value"></div>
+      <div class="perf-chart-heading"><h3>模擬資產走勢</h3><label class="perf-view">顯示<select id="pc-view"><option value="asset">資產金額</option><option value="return">累積報酬 %</option></select></label></div>
       <div id="chart-nav" class="chart" role="img" aria-label="所選期間的每日模擬資產走勢"></div>
     </div>
-    <div class="perf-plot perf-drawdown"><div class="perf-chart-heading"><div><h3>距離區間高點的跌幅</h3><span>越接近 0%，代表越接近這段期間的資產高點</span></div></div>
+    <div class="perf-plot perf-drawdown"><div class="perf-chart-heading"><h3>距離高點的跌幅</h3></div>
       <div id="chart-dd" class="chart small" role="img" aria-label="所選期間每日距離資產高點的跌幅"></div>
-    </div>
-    <div class="note">
-      計算方式：以所選起始年前一交易日的資產為起點；回測第一年使用原始期初本金，包含第一天費用。讀取既有每日回測，不重新選股。金額依輸入本金等比例試算，不重算小額整股與最低手續費。<br>
-      回測基準：初始本金 <span id="p-initial"></span>｜已完成期間 <span id="p-period"></span>｜最終資產 <span id="p-nav"></span>。<br>
-      <b style="color:var(--warn)">⚠️ 純 <span id="p-ver-note">V6</span> 規則歷史回測，不代表未來收益。實際模擬持倉自 V4、V5 上線起逐週接續，升版時不重建持股，與2015年起的純規則回測分開。</b>
     </div>
   </section>
 
   <section id="monthly-returns-section">
     <h2>每月盈虧 <span class="tag" id="monthly-returns-period"></span></h2>
-    <div class="note" style="margin:0 0 12px">策略回測 · 點月份看最賺／最虧股票｜<span class="up">紅色賺錢</span>・<span class="down">綠色虧錢</span>｜手機可左右滑動</div>
+    <div class="note" style="margin:0 0 12px">點月份看最賺／最虧股票</div>
     <div class="monthly-scroll" id="monthly-returns-table" tabindex="0" role="region" aria-label="可左右捲動的月報酬表"></div>
-    <div class="note">每月報酬＝月底總資產 ÷ 上月底總資產 − 1；第一個月以回測起始本金計算。包含持股漲跌、股利權益與交易費用。最新月份只計算到標示日期，未有資料以「—」表示。全年報酬以複利計算，不是把每月相加。此為策略模擬，與個人帳戶損益可能不同。</div>
   </section>
 
   <section id="extended-section" hidden>
-    <h2>2009 年起延伸回測 <span class="tag">研究版・參考</span></h2>
-    <div class="note" style="margin:0 0 12px">同一套 <span id="ext-ver"></span> 規則把起點提前到 2009 年，看 2009～2026 是否連續有效。<b style="color:var(--warn)">正式回測、上方績效與每週持股仍以 2015 年起為準</b>，本區不影響任何持股。</div>
+    <h2>2009 年起延伸回測 <span class="tag">研究參考</span></h2>
     <div class="cards perf-cards">
-      <div class="card"><div class="k">CAGR（年化報酬）</div><div class="v" id="ext-cagr">—</div><div class="s" id="ext-period"></div></div>
-      <div class="card"><div class="k">最大回撤 MDD</div><div class="v down" id="ext-mdd">—</div><div class="s">每日資產估值</div></div>
-      <div class="card"><div class="k">2009～2014 年化</div><div class="v" id="ext-early">—</div><div class="s">正式回測之前的 6 年</div></div>
+      <div class="card"><div class="k">年化報酬</div><div class="v" id="ext-cagr">—</div><div class="s" id="ext-period"></div></div>
+      <div class="card"><div class="k">最大回撤</div><div class="v down" id="ext-mdd">—</div></div>
+      <div class="card"><div class="k">2009～2014 年化</div><div class="v" id="ext-early">—</div></div>
     </div>
-    <div class="perf-plot"><div class="perf-chart-heading"><div><h3>模擬資產走勢（對數刻度）</h3><span id="ext-chart-note"></span></div></div><div id="ext-chart" class="chart"></div></div>
+    <div class="perf-plot"><div class="perf-chart-heading"><h3>模擬資產走勢（對數刻度）</h3></div><div id="ext-chart" class="chart"></div></div>
     <div class="monthly-scroll" tabindex="0" role="region" aria-label="2009 年起各年報酬"><table id="ext-years" class="ext-years"></table></div>
-    <div class="note" id="ext-caveats"></div>
   </section>
 
-  <footer>
-    資料由 V5 引擎（v5_canonical.py）計算，Web / Replay 讀同一份 canonical 結果；本頁只顯示與依本金估算，不重算策略。<br>股利先列應收、發放後才可買股；未知付款日持續列應收。配股在除權日取得權益，核實可交易日期後才列可賣股數；畸零權益暫列應收；不含個人股利稅負與股利匯費（依各公司通知書）。<br>
-    本頁僅供資訊展示，不構成投資建議。
-  </footer>
+  <footer>歷史回測不代表未來收益，本頁不構成投資建議。｜V5.0.0</footer>
 </div>
 
 <script>
@@ -391,7 +347,6 @@ __ORDER_PLANNER_JS__
 __ORDER_PLANNER_UI_JS__
 const DATA = __DATA_JSON__;
 __WEEKLY_STATUS_JS__
-__CAPITAL_PREVIEW_JS__
 __WEEKLY_CAPITAL_JS__
 __WEEKLY_CAPITAL_UI_JS__
 
@@ -418,25 +373,8 @@ function capitalStorage(action, value) {
 }
 let USER_CAPITAL = parseFloat(capitalStorage('getItem') || "100000") || 100000;
 if (!Number.isFinite(USER_CAPITAL) || USER_CAPITAL < 10000 || USER_CAPITAL > 1e12) USER_CAPITAL = 100000;
-let CAPITAL_PREVIEW = null;
 let ORDER_PLANNER_UI = null;
 let WEEKLY_CAPITAL_UI = null;
-function updateCapitalPreview() {
-  CAPITAL_PREVIEW = previewAllocation(allHolds().map(row => ({code:row.code, target_weight:row.target_weight, price:row.px || row.price, channel:row.channel})), USER_CAPITAL, DATA.buy_fee, DATA.minimum_commission);
-}
-
-const AMT = (w) => USER_CAPITAL * (w || 0);            // 權重 → 金額
-
-// 目標股數 = 目標金額 ÷ 現價（整股；SELL→0）
-function tgtShares(h) {
-  if (h.action === "SELL") return 0;
-  if (!CAPITAL_PREVIEW) updateCapitalPreview();
-  return CAPITAL_PREVIEW.quantities[h.code] || 0;
-}
-function previewWeight(h) { return h.action === 'SELL' ? 0 : (CAPITAL_PREVIEW?.weights?.[h.code] || 0); }
-function tgtAmount(h) { return h.action === "SELL" ? 0 : tgtShares(h) * (h.px || h.price || 0); }
-function is25(h) { return (h.action === "REBALANCE_BUY" || h.action === "REBALANCE_SELL") && !(h.reason || "").startsWith("PORTFOLIO_BAND_"); }
-
 /* ================= 排序（V5 權重不變，僅排列） ================= */
 function cmp(a, b) { return a < b ? -1 : (a > b ? 1 : 0); }
 function sortList(rows, k1, d1, k2, d2) {
@@ -462,20 +400,14 @@ const SORTER = {
 };
 
 /* ================= meta / 警告 ================= */
-$("m-rebal").textContent = DATA.rebal_date ? DATA.rebal_date + "（訊號基準 " + DATA.sig_date + "）｜版本 " + (DATA.sig_commit_sha || "—") + (DATA.signal_mode === "PRE_CLOSE_PLAN" ? "｜收盤調倉計畫，股數按基準日價格試算" : "｜收盤模擬結果") : "—";
-const selectionRules = DATA.selection_rules || {};
-const rankRule = selectionRules.a_rank_method === 'ewm' && selectionRules.a_rank_span ? 'RSI以最近' + selectionRules.a_rank_span + '日指數加權平均（越近權重越高）排名' + (Array.isArray(selectionRules.a_coefficients) ? '，前5/6～10/11～15名資金比例 ' + selectionRules.a_coefficients.join(' : ') : '')
-  : (selectionRules.a_rank_days ? '最近' + selectionRules.a_rank_days + '個已收盤交易日的平均RSI排名' : '');
-$("selectionnote").textContent = rankRule ? '選股規則：' + rankRule + '；續抱股票符合資格且排名前' + selectionRules.a_retention_rank + '可保留，最多' + selectionRules.a_entry_rank + '檔。' : '';
-$("m-px").textContent = DATA.px_date || "—";
-
 if (DATA.review_only) {
   const banner = document.createElement('div');
   banner.className = 'warnbox'; banner.style.display = 'block';
   banner.textContent = '候選研究版，尚未上線。請先確認回測結果，再決定是否採用。';
   document.querySelector('.wrap').prepend(banner);
 }
-const warns = DATA.warnings || [];
+// 「本週無買賣動作」說的是共用模型；個人清單可能仍要買賣，不顯示以免誤會。
+const warns = (DATA.warnings || []).filter(x => !x.startsWith("本週無買賣動作"));
 if (warns.length) {
   const w = $("warnbox");
   w.style.display = "block";
@@ -491,11 +423,7 @@ function renderFreshnessStatus() {
   box.className = 'freshnessbox weekly-' + result.state;
   $("weekly-title").textContent = result.title; if(document.getElementById("preview-ready-label"))document.getElementById("preview-ready-label").textContent=result.title;
   $("weekly-detail").textContent = result.detail;
-  $("ops-title").textContent = result.state === 'ready' ? '本週我要做什麼' : '最近一期模擬清單（本週尚未確認）';
-  if ($('cards').childElementCount) {
-    renderCards();
-    renderSellNote();
-  }
+  $("ops-title").textContent = '策略模型參考' + (result.state === 'ready' ? '' : '（最近一期，本週尚未確認）');
 }
 renderFreshnessStatus();
 async function refreshWeeklyStatus() {
@@ -546,73 +474,9 @@ function groupByAction(rows) {
   return g;
 }
 
-// 全部需要顯示的列（含 SELL：目標 0 股）
-const HOLD_ROWS = allHolds().concat((DATA.sells||[]).map(s => ({
-  code: s.code, name: s.name, channel: s.pool || "A", rank: s.rank, action: "SELL",
-  target_weight: 0, current_weight: s.current_weight || 0, weight_diff: 0,
-  target_shares: 0, current_shares: s.shares || 0, buy_shares: 0, sell_shares: s.shares || 0,
-  px: s.price, price: s.price
-})));
-
-/* ================= 頂部卡片（金額全依本金） ================= */
-function renderCards() {
-  updateCapitalPreview();
-  const period = weeklyReadiness(DATA, taipeiDate(), publicWeeklyStatus).state === 'ready' ? '本週' : '最近一期';
-  const c = {BUY:0,SELL:(DATA.sells||[]).length,REBALANCE_BUY:0,REBALANCE_SELL:0,HOLD:0};
-  allHolds().filter(row => tgtShares(row)>0).forEach(row => { c[row.action] = (c[row.action]||0)+1; });
-  const bufAmt = CAPITAL_PREVIEW.cash;
-  const investAmt = CAPITAL_PREVIEW.invested;
-  const cards = [
-    ["資金試算基準", M(USER_CAPITAL), "= 你輸入的資金", ""],
-    ["配置後預估現金", M(bufAmt), "依目標整股與模型費用估算", ""],
-    ["整股預估投入", M(investAmt), "目標股數 × 顯示價格", ""],
-    ["CAGR(回測)", P(DATA.perf.cagr, 2), "截至 " + (DATA.perf.completed_through || DATA.perf.nav?.at(-1)?.[0] || '—'), "up"],
-    ["MDD(回測)", P(DATA.perf.mdd, 2), "每日資產估值的最大回撤", "down"],
-    [period + "買進", (c.BUY||0) + " 檔", "BUY", "up"],
-    [period + "賣出", (c.SELL||0) + " 檔", "SELL", "down"],
-    ["加碼/減碼", (c.REBALANCE_BUY||0) + "/" + (c.REBALANCE_SELL||0), "減少加減碼", ""],
-    ["持有不動", (c.HOLD||0) + " 檔", "HOLD", ""],
-  ];
-  $("cards").innerHTML = cards.map(x =>
-    '<div class="card"><div class="k">' + x[0] + '</div><div class="v ' + x[3] + '">' + x[1] + '</div><div class="s">' + x[2] + '</div></div>'
-  ).join("");
-  $("cap-now").textContent = M(USER_CAPITAL);
-  $("cap-bufpct").textContent = P(bufAmt / CAPITAL_PREVIEW.nav, 1);
-  $("cap-cash").textContent = M(bufAmt);
-  $("cap-invest").textContent = M(investAmt);
-  const preview = CAPITAL_PREVIEW;
-  $("allocationnote").textContent = '整股前配置目標 ' + P(preview.target_weight_total, 1) + '｜整股後配置 ' + P(preview.exposure, 1) + '｜整組建倉手續費估算 ' + M(preview.fees) + '（最低每檔1元）。這是整組目標配置的試算費用。' +
-    ' 相較目標少投入 ' + M(preview.shortfall) + '（占輸入資金 ' + P(preview.shortfall / USER_CAPITAL, 2) + '）。' +
-    (preview.below_band_amount > 0 ? ' 距離90%配置下緣約差 ' + M(preview.below_band_amount) + '。' : '') +
-    ((preview.exposure < .90 || preview.exposure > .95) ? ' 目前價格與整股限制下無法達到90～95%，差額保留現金。' : '') +
-    (preview.unaffordable.length ? ' 目標金額不足一股：' + preview.unaffordable.join('、') + '。' : '') +
-    (preview.missing.length ? ' 缺少價格：' + preview.missing.join('、') + '。' : '') +
-    ' 已先在可買標的間重分配並依整股修補；剩餘差額保留為現金。';
-  renderAllocationDetails(preview);
-}
-
-function renderAllocationDetails(preview) {
-  const container = $("allocationrows");
-  container.replaceChildren();
-  const table = document.createElement('table');
-  const head = table.createTHead().insertRow();
-  for (const title of ['股票', '目標金額', '試算股數', '預估投入', '配置差額', '原因']) {
-    const cell = document.createElement('th'); cell.textContent = title; head.appendChild(cell);
-  }
-  const body = table.createTBody();
-  const names = new Map(allHolds().map(row => [String(row.code), row.name]));
-  for (const row of preview.details.filter(row => row.shortfall > .005)) {
-    const tr = body.insertRow();
-    const reason = {missing_price:'缺少可用價格', restricted:'不可交易，移出試算', under_one_share:'不足一股，額度分配其他可買標的', exposure_limit:'保留現金以維持95%倉位上限', cash_limit:'可用資金需預留費用', rounding:'股數取整', rounding_repair:'補足整股差額，維持90～95%配置', redistributed:'承接其他無法配置的額度'}[row.reason] || '—';
-    for (const value of [row.code + ' ' + (names.get(row.code) || ''), M(row.target_amount), F(row.quantity, 0), M(row.invested), M(row.shortfall), reason]) {
-      tr.insertCell().textContent = value;
-    }
-  }
-  container.appendChild(table);
-}
-
-/* ================= 本週操作（四區塊＋排序＋目標股數） ================= */
+/* ================= 本週操作（四區塊＋排序） ================= */
 function renderOps() {
+  const named = row => row.name + (row.rank ? "｜第 " + row.rank + " 名" : "");
   const rows = allHolds();
   const g = groupByAction(rows);
   const sells = (DATA.sells||[]).slice();
@@ -622,40 +486,40 @@ function renderOps() {
   if (sells.length) blocks.push({key:"SELL", title:"先賣出", rows: sells.map(s => ({
     code: s.code, name: s.name, rank: s.rank, px: s.price,
     weight: s.current_weight || 0, reason: s.reason, cls:"sell",
-    line: s.name + "｜Rank " + (s.rank||"—") + "｜模型退出｜原因 " + (s.reason||"—")
+    line: named(s) + "｜原因 " + (s.reason||"—")
   }))});
 
   const rebSell = SORTER["REBALANCE_SELL"](g.REBALANCE_SELL||[]);
-  if (rebSell.length) blocks.push({key:"REBALANCE_SELL", title:"再減碼（權重／總持倉調整）", rows: rebSell.map(r => ({
+  if (rebSell.length) blocks.push({key:"REBALANCE_SELL", title:"再減碼", rows: rebSell.map(r => ({
     code: r.code, name: r.name, rank: r.rank, px: r.px,
     weight: Math.abs(r.weight_diff||0), cls:"reb",
-    line: r.name + "｜Rank " + (r.rank||"—") + "｜模型調整後權重 " + P(r.target_weight,2)
+    line: named(r)
   }))});
 
   const buys = SORTER["BUY"](g.BUY||[]);
   if (buys.length) blocks.push({key:"BUY", title:"再買入", rows: buys.map(r => ({
     code: r.code, name: r.name, rank: r.rank, px: r.px,
     weight: r.target_weight || 0, cls:"buy",
-    line: r.name + "｜Rank " + (r.rank||"—") + "｜模型調整後權重 " + P(r.target_weight,2)
+    line: named(r)
   }))});
 
   const rebBuy = SORTER["REBALANCE_BUY"](g.REBALANCE_BUY||[]);
-  if (rebBuy.length) blocks.push({key:"REBALANCE_BUY", title:"再加碼（權重／總持倉調整）", rows: rebBuy.map(r => ({
+  if (rebBuy.length) blocks.push({key:"REBALANCE_BUY", title:"再加碼", rows: rebBuy.map(r => ({
     code: r.code, name: r.name, rank: r.rank, px: r.px,
     weight: r.weight_diff || 0, cls:"reb",
-    line: r.name + "｜Rank " + (r.rank||"—") + "｜模型調整後權重 " + P(r.target_weight,2)
+    line: named(r)
   }))});
 
   const holds = SORTER["HOLD"](g.HOLD||[]);
-  if (holds.length) blocks.push({key:"HOLD", title:"模型續抱", rows: holds.map(r => ({
+  if (holds.length) blocks.push({key:"HOLD", title:"續抱", rows: holds.map(r => ({
     code: r.code, name: r.name, rank: r.rank, px: r.px,
     weight: r.target_weight || 0, cls:"hold",
-    line: r.name + "｜Rank " + (r.rank||"—") + "｜模型調整後權重 " + P(r.target_weight,2)
+    line: named(r)
   }))});
 
   blocks.forEach(block => block.rows.forEach(row => {
     const original = rows.find(item => item.code === row.code);
-    if (original?.price_kind === 'EX_RIGHTS_REFERENCE') row.line += '｜除權息／減資參考價';
+    if ((original || sells.find(item => item.code === row.code))?.price_kind === 'EX_RIGHTS_REFERENCE') row.line += '｜除權息／減資參考價';
     if (original?.recommendation_note) row.line += '｜⚠️ ' + original.recommendation_note;
   }));
   const box = $("ops");
@@ -668,52 +532,18 @@ function renderOps() {
   ).join("");
 }
 
-/* ================= 持股明細（純目標清單，無輸入） ================= */
-function renderHoldings() {
-  const tbody = document.querySelector("#holdtbl tbody");
-  const rows = HOLD_ROWS;                    // 含 SELL（目標 0 股）
-  const g = groupByAction(rows);
-  const ordered = []
-    .concat(SORTER["SELL"](g.SELL||[]))
-    .concat(SORTER["REBALANCE_SELL"](g.REBALANCE_SELL||[]))
-    .concat(SORTER["BUY"](g.BUY||[]))
-    .concat(SORTER["REBALANCE_BUY"](g.REBALANCE_BUY||[]))
-    .concat(SORTER["HOLD"](g.HOLD||[]));
-  if (!ordered.length) { tbody.innerHTML = '<tr><td colspan="8" class="empty">本週無持股</td></tr>'; return; }
-  tbody.innerHTML = ordered.map(h => {
-    const pxNow = h.px || h.price || 0;
-    const actBadge = ACT_LABEL[h.action];
-    return '<tr>' +
-      '<td><span class="badge ' + ACT_CLS[h.action] + '">' + actBadge + '</span></td>' +
-      '<td>' + h.code + '</td><td>' + h.name + (h.recommendation_note ? '<div class="note">⚠️ ' + h.recommendation_note + '</div>' : '') + '</td>' +
-      '<td>' + (h.rank || "—") + '</td>' +
-      '<td class="num">' + P(h.target_weight, 2) + '</td>' +
-      '<td class="num">' + P(h.current_weight, 2) + '</td>' +
-      '<td class="num tgt">' + P((h.target_weight || 0) - (h.current_weight || 0), 2) + '</td>' +
-      '<td class="num">' + F(pxNow, 2) + (h.price_kind === 'EX_RIGHTS_REFERENCE' ? ' <span class="tag">除權息／減資參考價</span>' : '') + ' <span style="color:var(--dim);font-size:12px">' + (h.px_date || DATA.price_basis_date || DATA.px_date || "") + '</span></td>' +
-    '</tr>';
-  }).join("");
-}
-
-function renderSellNote() {
-  const period = weeklyReadiness(DATA, taipeiDate(), publicWeeklyStatus).state === 'ready' ? '本週' : '最近一期';
-  $("sellnote").innerHTML = (DATA.sells||[]).length
-    ? "" + period + "賣出 " + (DATA.sells||[]).length + " 檔：" + (DATA.sells||[]).map(s => s.name + "（" + (s.reason||"") + "）").join("、")
-    : period + "無賣出。";
-}
-
 function renderRestrictedHoldings() {
   const pending = DATA.pending_assets || [];
   $("pendingbox").style.display = pending.length ? '' : 'none';
-  $("pendingsummary").textContent = '模擬待領配股 ' + pending.length + ' 筆：目前不用另外下單（點此查看）';
-  $("pendingnote").textContent = pending.length ? '這是策略模擬紀錄，實際配股以券商入帳為準。原有股票照原清單操作，應領配股會保留。新增配股可交易後，由後續調倉處理。明細：' + pending.map(row =>
+  $("pendingsummary").textContent = '模擬待領配股 ' + pending.length + ' 筆：目前不用另外下單';
+  $("pendingnote").textContent = pending.length ? pending.map(row =>
     row.code + ' ' + row.shares + ' 股｜除權日 ' + row.ex_date + '｜' + (row.tradable_date ? row.tradable_date + ' 起可交易' : '日期待確認')
   ).join('；') : '';
   const rows = DATA.restricted_holdings || [];
   const box = $("restrictednote");
-  box.innerHTML = rows.length ? '<b>歷史受限資產（不列入下單或本金試算）</b><br>' + rows.map(row =>
+  box.innerHTML = rows.length ? '<b>不能買賣的歷史持股</b><br>' + rows.map(row =>
     row.code + ' ' + row.name + '｜' + row.recommendation_note + '｜最後報價 ' + F(row.px, 2) + '（' + (row.px_date || '日期未知') + '）'
-  ).join('<br>') + '<br>已下櫃部位採保守零估值；原股數保留紀錄，未假設可以賣出換成現金。' : '';
+  ).join('<br>') : '';
 }
 
 /* ================= 績效圖（回測口徑，不隨本金） ================= */
@@ -735,7 +565,7 @@ function renderMonthlyReturns(range) {
     basis=Number(value);
   }
   const last=nav[nav.length-1][0];
-  document.getElementById('monthly-returns-period').textContent=(perf.release_version||'策略')+'｜'+(range?range.startYear+'～'+range.endYear+' 年':'全期')+'｜回測截至 '+last;
+  document.getElementById('monthly-returns-period').textContent='截至 '+last;
   const table=document.createElement('table');table.className='monthly-returns';
   table.setAttribute('aria-label','策略回測每月報酬率百分比');
   const head=table.createTHead().insertRow();
@@ -769,20 +599,7 @@ function renderMonthlyReturns(range) {
   box.replaceChildren(table);
 }
 
-function renderCharts() {
-  // 績效檔與已發布計畫一起驗證，升版後要到下次週發布才換成新規則；標示以績效檔本身的版本為準。
-  const perfVersion = DATA.perf.strategy_version || 'V5';
-  $("p-ver-title").textContent = perfVersion;
-  $("p-ver-note").textContent = perfVersion;
-  $("p-ver").textContent = (DATA.perf.release_version || perfVersion) + (DATA.perf.strategy_version && DATA.perf.strategy_version !== '__STRATEGY_VERSION__' ? '（新版 __STRATEGY_VERSION__ 規則於下次週發布時更新）' : '');
-  $("p-cagr").textContent = P(DATA.perf.cagr, 2);
-  $("p-mdd").textContent = P(DATA.perf.mdd, 2);
-  $("p-nav").textContent = M(DATA.perf.final_nav);
-  $("p-initial").textContent = F(DATA.perf.start_capital || 100000, 0);
-  $("p-period").textContent = (DATA.perf.nav?.[0]?.[0] || '—') + ' ～ ' + (DATA.perf.completed_through || DATA.perf.nav?.at(-1)?.[0] || '—');
-}
-
-/* ================= 歷史週（金額按目前本金估算） ================= */
+/* ================= 歷史週 ================= */
 function renderHist() {
   if (!DATA.history || !DATA.history.length) return;
   $("histsec").style.display = "block";
@@ -805,12 +622,11 @@ function renderHist() {
       .map(a => {
         const w = a.action === "REBALANCE_SELL" ? Math.abs(a.weight_diff||0) : (a.action === "BUY" || a.action === "REBALANCE_BUY" || a.action === "SELL" ? (a.action === "SELL" ? a.current_weight||0 : a.target_weight||0) : a.target_weight||0);
         return '<div class="op-row"><span class="badge ' + ACT_CLS[a.action] + '">' + ACT_LABEL[a.action] + '</span><span>' +
-          a.stock_name + '｜當期模型調整後權重 ' + P(a.target_weight || 0,2) + '</span></div>';
+          a.stock_name + '｜權重 ' + P(a.target_weight || 0,2) + '</span></div>';
       }).join("");
-    $("histview").innerHTML = '<div class="note">調倉日：' + h.rebalance_date + '｜訊號基準：' + h.sig_date + '｜' +
-      '版本：' + (h.release_version || h.strategy_version || '歷史版本') + '｜BUY ' + (h.counts.BUY||0) + ' / SELL ' + (h.counts.SELL||0) + ' / REBAL ' + ((h.counts.REBALANCE_BUY||0)+(h.counts.REBALANCE_SELL||0)) + ' / HOLD ' + (h.counts.HOLD||0) + '</div>' +
+    $("histview").innerHTML =
       (rows ? '<div class="op-list" style="margin-top:12px">' + rows + '</div>' : '<div class="empty">該週無明細</div>') +
-      ((h.actions || []).some(a => a.action !== 'SELL' && a.allocation_eligible === false) ? '<div class="note">另有歷史受限資產，未列入可下單明細。</div>' : '');
+      ((h.actions || []).some(a => a.action !== 'SELL' && a.allocation_eligible === false) ? '<div class="note">另有不能買賣的歷史持股，未列出。</div>' : '');
   });
   sel.value = DATA.history.length - 1;
   sel.dispatchEvent(new Event("change"));
@@ -818,17 +634,13 @@ function renderHist() {
 
 /* ================= 全部渲染 ================= */
 function renderAll() {
-  renderCards();
   renderOps();
-  renderHoldings();
   renderRestrictedHoldings();
   if (ORDER_PLANNER_UI) ORDER_PLANNER_UI.render();
   if ($("histsel").options.length) $("histsel").dispatchEvent(new Event("change"));
 }
 $("cap").value = "";
 renderAll();
-renderSellNote();
-renderCharts();
 renderHist();
 HistoricalPerformance.init({perf:DATA.perf,onRange:renderMonthlyReturns});
 (function renderExtended(){try{
@@ -837,17 +649,14 @@ HistoricalPerformance.init({perf:DATA.perf,onRange:renderMonthlyReturns});
   const pct=v=>(v>0?'+':'')+Number(v).toFixed(1)+'%';
   const cls=v=>v>0?'up':(v<0?'down':'');
   $("extended-section").hidden=false;
-  $("ext-ver").textContent=E.strategy_version||'V6';
   $("ext-cagr").textContent=Number(E.cagr).toFixed(2)+'%';
   $("ext-mdd").textContent=Number(E.mdd).toFixed(2)+'%';
   $("ext-early").textContent=Number(E.cagr_2009_2014).toFixed(2)+'%';
   $("ext-period").textContent=E.start+' ～ '+E.end;
-  $("ext-chart-note").textContent='初始本金 '+M(E.start_capital)+' → '+M(E.final_nav)+'｜資料快照至 '+E.end;
   const head='<tr><th>年度</th>'+E.yearly.map(y=>'<th>'+y.year+'</th>').join('')+'</tr>';
   const ret='<tr><th>年報酬</th>'+E.yearly.map(y=>'<td class="'+cls(y.ret)+'">'+pct(y.ret)+'</td>').join('')+'</tr>';
   const dd='<tr><th>年內回撤</th>'+E.yearly.map(y=>'<td class="down">'+Number(y.mdd).toFixed(1)+'%</td>').join('')+'</tr>';
   $("ext-years").innerHTML=head+ret+dd;
-  $("ext-caveats").innerHTML=(E.caveats||[]).map(t=>'・'+t.replace(/[<>&]/g,'')).join('<br>');
   if(typeof echarts==='undefined')return;
   const chart=echarts.init($("ext-chart"));
   chart.setOption({grid:{left:58,right:16,top:18,bottom:34},tooltip:{trigger:'axis',valueFormatter:v=>M(v)},
@@ -860,10 +669,10 @@ HistoricalPerformance.init({perf:DATA.perf,onRange:renderMonthlyReturns});
 ORDER_PLANNER_UI=initOrderPlanner({data:DATA,money:M,getCapital:()=>WEEKLY_CAPITAL_UI?.getCapital()||USER_CAPITAL,onHoldings:()=>WEEKLY_CAPITAL_UI?.recalculate(),getTargets:()=>{const targets=WEEKLY_CAPITAL_UI?.getTargets();if(!targets)throw Error('請先完成上方兩週總資金計算，再核對實際持股。');return targets;}});
 WEEKLY_CAPITAL_UI=initWeeklyCapital({data:DATA,money:M,isReady:()=>weeklyCapitalReady(DATA,taipeiDate(),publicWeeklyStatus),onChange:()=>{if(ORDER_PLANNER_UI)ORDER_PLANNER_UI.render();},getActual:useSaved=>ORDER_PLANNER_UI?.getActual(useSaved)||null});
 const deliveryCheck=DATA.share_delivery_check||{};
-$("delivery-check-note").textContent=deliveryCheck.as_of?'配股公告核對基準 '+deliveryCheck.as_of+'｜'+(deliveryCheck.status==='PASS'?'官方來源核對完成':'部分來源或日期待確認，未核實配股仍鎖定'):'配股公告將於下次策略計算時自動核對；未確認日期仍保持鎖定。';
+$("delivery-check-note").textContent=deliveryCheck.status==='PASS'?'':'配股公告尚未核對完成，未確認的配股先不能賣。';
 </script>
 <script>__DASHBOARD_UI_JS__</script>
-<dialog id="month-detail-dialog" class="month-dialog" aria-labelledby="month-detail-title"><div class="month-dialog-head"><div><div class="month-eyebrow">每月盈虧 · 個股貢獻</div><h2 id="month-detail-title"></h2><p id="month-detail-period"></p></div><button type="button" id="month-detail-close" aria-label="關閉月份明細">×</button></div><div class="month-stock-pair"><article class="month-stock winner"><div class="month-stock-label">最賺錢</div><div class="month-stock-code" id="month-winner-code"></div><h3 id="month-winner-name"></h3><div class="month-stock-points" id="month-winner-points"></div><p id="month-winner-contribution"></p></article><article class="month-stock loser"><div class="month-stock-label">最虧錢</div><div class="month-stock-code" id="month-loser-code"></div><h3 id="month-loser-name"></h3><div class="month-stock-points" id="month-loser-points"></div><p id="month-loser-contribution"></p></article></div><div class="month-dialog-foot"><p>顯示報酬貢獻百分點，不隨上方個人本金改變。</p><p>按對策略當月報酬的貢獻排名，包含未賣出持股漲跌、股利與費稅；不是股票本身的月漲跌幅。</p></div></dialog>
+<dialog id="month-detail-dialog" class="month-dialog" aria-labelledby="month-detail-title"><div class="month-dialog-head"><div><div class="month-eyebrow">每月盈虧 · 個股貢獻</div><h2 id="month-detail-title"></h2><p id="month-detail-period"></p></div><button type="button" id="month-detail-close" aria-label="關閉月份明細">×</button></div><div class="month-stock-pair"><article class="month-stock winner"><div class="month-stock-label">最賺錢</div><div class="month-stock-code" id="month-winner-code"></div><h3 id="month-winner-name"></h3><div class="month-stock-points" id="month-winner-points"></div><p id="month-winner-contribution"></p></article><article class="month-stock loser"><div class="month-stock-label">最虧錢</div><div class="month-stock-code" id="month-loser-code"></div><h3 id="month-loser-name"></h3><div class="month-stock-points" id="month-loser-points"></div><p id="month-loser-contribution"></p></article></div></dialog>
 <script>__MONTHLY_DETAILS_JS__</script></body>
 </html>
 """
@@ -871,7 +680,7 @@ $("delivery-check-note").textContent=deliveryCheck.as_of?'配股公告核對基�
 HTML = HTML.replace("V5.0.0", RELEASE_VERSION)
 HTML = HTML.replace("__STRATEGY_VERSION__", STRATEGY_VERSION)
 HTML = HTML.replace("__DATA_JSON__", DATA_JSON)
-for _name,_placeholder in [('performance_ui.js','__PERFORMANCE_UI_JS__'),('weekly_status.js','__WEEKLY_STATUS_JS__'),('capital_preview.js','__CAPITAL_PREVIEW_JS__'),('dashboard_ui.css','__DASHBOARD_CSS__'),('dashboard_ui.js','__DASHBOARD_UI_JS__'),('monthly_details.js','__MONTHLY_DETAILS_JS__'),('weekly_capital.js','__WEEKLY_CAPITAL_JS__'),('weekly_capital_ui.js','__WEEKLY_CAPITAL_UI_JS__'),('order_planner.js','__ORDER_PLANNER_JS__'),('order_planner_ui.js','__ORDER_PLANNER_UI_JS__'),('intro_ui.js','__INTRO_UI_JS__')]:
+for _name,_placeholder in [('performance_ui.js','__PERFORMANCE_UI_JS__'),('weekly_status.js','__WEEKLY_STATUS_JS__'),('dashboard_ui.css','__DASHBOARD_CSS__'),('dashboard_ui.js','__DASHBOARD_UI_JS__'),('monthly_details.js','__MONTHLY_DETAILS_JS__'),('weekly_capital.js','__WEEKLY_CAPITAL_JS__'),('weekly_capital_ui.js','__WEEKLY_CAPITAL_UI_JS__'),('order_planner.js','__ORDER_PLANNER_JS__'),('order_planner_ui.js','__ORDER_PLANNER_UI_JS__'),('intro_ui.js','__INTRO_UI_JS__')]:
     with open(os.path.join(HERE,_name),encoding='utf-8') as _source:
         HTML=HTML.replace(_placeholder,_source.read())
 

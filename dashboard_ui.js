@@ -2,7 +2,7 @@
 (function(){
  const byId=id=>document.getElementById(id),key='v5_ui_seen_signal';
  const current={date:DATA.rebal_date,version:DATA.release_version,hash:DATA.canonical_hash};
- byId('preview-version').textContent=current.version;byId('preview-rebalance').textContent=current.date;byId('preview-basis').textContent=DATA.sig_date;
+ byId('preview-rebalance').textContent=current.date;byId('preview-basis').textContent=DATA.sig_date;
  let old=null;try{old=JSON.parse(localStorage.getItem(key)||'null');}catch(_){}
  function show(title,text){byId('preview-update-title').textContent=title;byId('preview-update-text').textContent=text;byId('preview-update-notice').hidden=false;}
  function remember(){try{localStorage.setItem(key,JSON.stringify(current));}catch(_){}}

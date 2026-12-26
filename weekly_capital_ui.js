@@ -93,14 +93,14 @@
 
     function resetSummary(){
       for(const id of ['preview-buy-count','preview-sell-count','preview-exposure','preview-cash'])$(id).textContent='—';
-      $('preview-result-note').textContent='輸入兩週總資金後，查看這次需要買賣的股數。';
+      $('preview-result-note').textContent='';
     }
     function renderOverview(value,rows){
       $('preview-buy-count').textContent=rows.filter(r=>r.side==='BUY').length+' 檔';
       $('preview-sell-count').textContent=rows.filter(r=>r.side==='SELL').length+' 檔';
       $('preview-exposure').textContent=(value.exposure*100).toFixed(2)+'%';
       $('preview-cash').textContent=money(value.cash);
-      $('preview-result-note').textContent='依本週 '+money(value.capital)+' 試算 · 不用動 '+rows.filter(r=>r.side==='HOLD').length+' 檔 · 預估費稅 '+money(value.fees)+(value.reservedAssets>0?' · 待領權益 '+money(value.reservedAssets):'')+(!value.bandReached?' · 配置未達90%，差額保留現金':'');
+      $('preview-result-note').textContent=[value.reservedAssets>0&&'另有待領權益 '+money(value.reservedAssets),!value.bandReached&&'配置未達 90%，差額保留現金'].filter(Boolean).join(' · ');
     }
     // 本週強弱排名：前5／6-10／11-15 為買進區，16-20 為續抱保留區，其餘未入榜。
     function rankBadge(rank){
@@ -161,8 +161,8 @@
         const rows=[...plan.rows].filter(r=>r.current||r.target).sort(byRank);
         renderGroupedRows(rows);
         renderOverview(plan,rows);const note=remainderNote(current,capital,broker,!!added);
-        if(plan.source==='actual')$('weekly-capital-basis').textContent='本週 '+plan.date+'；✅ 原有股數使用你在下方輸入的實際持股，不是用上週總資金推算。'+(outside.length?'⚠ '+outside.join('、')+' 不在本週策略資料，上方清單沒有列入，請看下方核對表。':'')+' 調整後的股數已記在這台瀏覽器：若全部照清單成交，下週會自動接續，不用再輸入持股；有未成交或股數不同時，請再更新下方持股。';
-        else $('weekly-capital-basis').textContent=(actual?.stale&&!(plan.source==='saved'&&snapshot?.actual)?'⚠ 下方留有之前輸入的持股，但本週還沒確認，所以沒有採用；請核對後按「用實際持股計算」。':'')+'上週基準 '+plan.previousDate+' → 本週 '+plan.date+'；'+(plan.source==='saved'?(carried.choices.length>1?'✅ 原有股數接續這台瀏覽器上週用 '+money(snapshot.capital)+' 算出的持股。':'✅ 原有股數直接接續這台瀏覽器上週調整後的持股，與上週總資金填多少無關。')+'上週有未成交的，請在下方更新實際持股。':'⚠ 注意：這台瀏覽器找不到上週用 '+money(plan.previousCapital)+' 算出的清單'+(savedWeek.length?'（上週資料已更新）':'')+'，原有股數改依上週模型推算，可能與上週畫面差幾股。有上週的備份碼，請先在下方「貼上備份碼」匯入再重算；沒有的話請對照券商庫存，不同時在下方輸入實際持股核對。')+' 本週清單一律用訊號基準價計算，之後股價漲跌不會改變清單或原有股數，下週會原樣承接。這是理論持股，未連接券商庫存；有未成交或實際股數不同，請在下方輸入完整實際持股，清單會改用真實股數計算。';
+        if(plan.source==='actual')$('weekly-capital-basis').textContent='本週 '+plan.date+'；✅ 原有股數用你輸入的實際持股。'+(outside.length?'⚠ '+outside.join('、')+' 不在本週策略資料，清單沒有列入，請看下方核對表。':'');
+        else $('weekly-capital-basis').textContent=(actual?.stale&&!(plan.source==='saved'&&snapshot?.actual)?'⚠ 下方留有之前輸入的持股，但本週還沒確認，所以沒有採用；請核對後按「用實際持股計算」。':'')+'上週基準 '+plan.previousDate+' → 本週 '+plan.date+'；'+(plan.source==='saved'?(carried.choices.length>1?'✅ 原有股數接續這台瀏覽器上週用 '+money(snapshot.capital)+' 算出的股數。':'✅ 原有股數接續上週。')+'上週有未成交的，請在下方更新實際持股。':'⚠ 注意：這台瀏覽器找不到上週用 '+money(plan.previousCapital)+' 算出的清單'+(savedWeek.length?'（上週資料已更新）':'')+'，原有股數是推算的，可能差幾股。請匯入上週的備份碼，或在下方輸入實際持股。');
         $('weekly-capital-error').textContent='';$('weekly-capital-results').hidden=false;
         if(addback.length)$('addback-note').textContent=added?.rows.length?'本週總資金 ＝ 你填的 '+money(broker)+added.rows.map(r=>' ＋ '+r.name+' '+r.after+' 股 × '+r.reference+' 元（'+money(r.stock)+'）'+(r.refund?' ＋ 待退股款 '+money(r.refund):'')).join('')+' ＝ '+money(capital):added?'你的持股沒有這檔，沒有加任何金額。':'沒有加回，直接使用你填的 '+money(broker)+'。';
         record={...anchor.snapshot,...(addback.length?{input_capital:broker,addback:!!added}:{}),...(plan.source==='actual'||(plan.source==='saved'&&snapshot?.actual)?{actual:true}:{}),...(plan.source==='actual'?{typed:true}:{}),previous_capital:previousInput||null,calculated_on:today(),price_policy:pricePolicy,signal_basis:snapshotBasis(current)};
@@ -216,7 +216,7 @@
     $('addback-on').addEventListener('change',invalidate);
     $('cap-apply').addEventListener('click',calculate);
     $('cap-reset').addEventListener('click',()=>{$('cap-previous').value='';invalidate();});
-    $('weekly-capital-clear').addEventListener('click',()=>{saved={};try{localStorage.removeItem(key);}catch(_){}invalidate();$('weekly-capital-error').textContent='已清除理論股數紀錄；下次依上週模型重新推算。';});
+    $('weekly-capital-clear').addEventListener('click',()=>{saved={};try{localStorage.removeItem(key);}catch(_){}invalidate();$('weekly-capital-error').textContent='已清除股數紀錄；下次請重新輸入實際持股。';});
     $('weekly-capital-copy').addEventListener('click',async()=>{
       if(!plan)return;
       const lines=plan.rows.filter(r=>r.change).sort((a,b)=>(a.side==='SELL'?0:1)-(b.side==='SELL'?0:1)||a.code.localeCompare(b.code)).map(r=>r.code+' '+r.name+' '+(r.side==='BUY'?'買進':r.target>0?'減碼':'賣出')+' '+Math.abs(r.change)+' 股');

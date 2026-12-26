@@ -2,13 +2,18 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const source=fs.readFileSync(path.join(__dirname,'../update_data.py'),'utf8').replaceAll('\r\n','\n');
 function functionSource(name){const start=source.indexOf('function '+name+'('),end=source.indexOf('\n}\n',start);assert.ok(start>=0&&end>start);return source.slice(start,end+2);}
 function elements(){const values={};return {values,$:id=>(values[id]??={textContent:''})};}
-test('static full-period labels do not require a chart library',()=>{
- const e=elements(),scope={...e,DATA:{perf:{cagr:.4,mdd:-.3,final_nav:100,start_capital:100,nav:[['2026-10-16',100]],completed_through:'2026-10-16'}},P:String,M:String,F:String};
- vm.runInNewContext(functionSource('renderCharts')+';renderCharts();',scope);assert.equal(e.values['p-cagr'].textContent,'0.4');assert.equal(e.values['p-mdd'].textContent,'-0.3');assert.equal(e.values['p-nav'].textContent,'100');assert.equal(e.values['chart-nav'],undefined);
+test('every element id used by the page scripts exists in the template',()=>{
+ const ids=new Set([...source.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]));
+ const scripts=['performance_ui.js','weekly_capital_ui.js','order_planner_ui.js','dashboard_ui.js','monthly_details.js'].map(name=>fs.readFileSync(path.join(__dirname,'..',name),'utf8'));
+ const used=[source,...scripts].flatMap(text=>[...text.matchAll(/(?:\$|byId|getElementById|text|colored)\(\s*['"]([\w-]+)['"]\s*[,)]/g)].map(m=>m[1]));
+ assert.ok(used.length>80);assert.deepEqual([...new Set(used)].filter(id=>!ids.has(id)),[]);
 });
-test('static labels never invoke the independently managed interactive chart renderer',()=>{
- const e=elements(),scope={...e,DATA:{perf:{}},P:String,M:String,F:String,echarts:{init(){throw Error('injected renderer failure');}}};
- assert.doesNotThrow(()=>vm.runInNewContext(functionSource('renderCharts')+';renderCharts();',scope));assert.equal(e.values['chart-dd'],undefined);assert.equal(e.values['p-period'].textContent,'— ～ —');
+test('ex-rights reference prices are labelled on both holdings and sells, and history weights are named',()=>{
+ const e=elements(),SORT=x=>x,scope={...e,DATA:{sells:[{code:'6108',name:'甲',reason:'出場',price_kind:'EX_RIGHTS_REFERENCE'},{code:'6109',name:'乙',reason:'出場',price_kind:'CLOSE'}]},cmp:()=>0,
+  allHolds:()=>[{code:'2400',name:'丙',action:'HOLD',price_kind:'EX_RIGHTS_REFERENCE'},{code:'2401',name:'丁',action:'HOLD',price_kind:'CLOSE'}],groupByAction:rows=>({HOLD:rows}),SORTER:{REBALANCE_SELL:SORT,BUY:SORT,REBALANCE_BUY:SORT,HOLD:SORT}};
+ vm.runInNewContext(functionSource('renderOps')+';renderOps();',scope);const html=e.values.ops.innerHTML;
+ assert.match(html,/甲[^<]*除權息／減資參考價/);assert.match(html,/丙[^<]*除權息／減資參考價/);assert.equal(html.match(/除權息／減資參考價/g).length,2);
+ assert.match(source,/stock_name \+ '｜權重 ' \+ P\(/);
 });
 test('blocked storage reads writes and resets keep the current calculation usable',()=>{
  const e=elements(),blocked=()=>{throw Error('storage denied');};const scope={...e,localStorage:{getItem:blocked,setItem:blocked,removeItem:blocked}};
