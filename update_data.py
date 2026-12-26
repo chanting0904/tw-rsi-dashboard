@@ -223,137 +223,6 @@ HTML = """<!DOCTYPE html>
 <title>V5.0.0｜天穹紅蓮三重脈衝時空追擊者 V6（RSI 單一選股策略）</title>
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <style>
-  :root{
-    --bg:#0f1420; --card:#1a2233; --card2:#202b42; --line:#2c3a55;
-    --txt:#e8edf5; --dim:#8fa0b8; --up:#ff4d4f; --down:#3ddc84;
-    --accent:#4da3ff; --warn:#f5b942; --gold:#f5c542;
-  }
-  *{box-sizing:border-box; margin:0; padding:0;}
-  body{background:var(--bg); color:var(--txt); font-family:"Segoe UI","Microsoft JhengHei",sans-serif; padding:20px;}
-  .wrap{max-width:1180px; margin:0 auto;}
-  header{display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:10px; margin-bottom:16px;}
-  h1{font-size:22px; letter-spacing:1px;}
-  h1 small{color:var(--dim); font-size:13px; font-weight:normal; margin-left:8px;}
-  .meta{color:var(--dim); font-size:13px; text-align:right; line-height:1.7;}
-  .cards{display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:16px;}
-  .card{background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px;}
-  .card .k{color:var(--dim); font-size:12px; margin-bottom:6px;}
-  .card .v{font-size:22px; font-weight:700;}
-  .card .s{color:var(--dim); font-size:11px; margin-top:4px;}
-  .up{color:var(--up);} .down{color:var(--down);}
-  section{background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:16px;}
-  section h2{font-size:16px; margin-bottom:12px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;}
-  section h2 .tag{font-size:11px; background:var(--card2); border:1px solid var(--line); padding:2px 8px; border-radius:20px; color:var(--dim); font-weight:normal;}
-  .capbar{display:flex; align-items:center; gap:10px; margin-bottom:10px; flex-wrap:wrap;}
-  .capbar input{background:var(--card2); border:1px solid var(--line); color:var(--txt); padding:9px 12px; border-radius:8px; font-size:16px; width:200px; font-variant-numeric:tabular-nums;}
-  .addback{border:1px solid var(--warn); border-radius:10px; padding:12px; margin-bottom:10px;}
-  .addback[hidden]{display:none;}
-  .addback label{display:flex; align-items:flex-start; gap:8px; cursor:pointer;}
-  .addback input[type=checkbox]{flex:none; width:20px!important; min-width:0!important; max-width:20px; height:20px!important; min-height:0!important; margin:1px 0 0; padding:0;}
-  .capbar .cap-info{color:var(--dim); font-size:13px;}
-  .capbar .cap-info b{color:var(--txt);}
-  button{background:var(--accent); color:#0f1420; border:none; padding:8px 18px; border-radius:8px; font-size:14px; font-weight:700; cursor:pointer;}
-  button:hover{filter:brightness(1.1);}
-  button.ghost{background:var(--card2); color:var(--dim); border:1px solid var(--line);}
-  table{width:100%; border-collapse:collapse; font-size:13.5px;}
-  th{color:var(--dim); text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); font-weight:600; white-space:nowrap;}
-  td{padding:8px 10px; border-bottom:1px solid #1f293d; white-space:nowrap;}
-  tr:hover td{background:#1d2840;}
-  .num{text-align:right; font-variant-numeric:tabular-nums;}
-  .tgt{text-align:right; font-variant-numeric:tabular-nums; color:var(--dim);}
-  .badge{display:inline-block; padding:2px 10px; border-radius:20px; font-size:12px; font-weight:600; white-space:nowrap;}
-  .b-buy{background:rgba(255,77,79,.15); color:var(--up); border:1px solid rgba(255,77,79,.4);}
-  .b-hold{background:rgba(128,140,160,.15); color:#9aa8bf; border:1px solid rgba(128,140,160,.35);}
-  .b-sell{background:rgba(61,220,132,.12); color:var(--down); border:1px solid rgba(61,220,132,.4);}
-  .b-rebup{background:rgba(245,185,66,.12); color:var(--warn); border:1px solid rgba(245,185,66,.4);}
-  .b-rebdn{background:rgba(245,185,66,.12); color:var(--warn); border:1px solid rgba(245,185,66,.4);}
-  .badge-25{background:rgba(255,255,255,.06); color:#ffd76a; border:1px solid rgba(245,185,66,.5); font-size:11px; padding:1px 7px; margin-left:6px;}
-  .chart{width:100%; height:340px;}
-  .chart.small{height:200px;}
-  .note{color:var(--dim); font-size:12px; margin-top:10px; line-height:1.8;}
-  .warnbox{background:rgba(245,185,66,.1); border:1px solid rgba(245,185,66,.4); color:var(--warn); padding:10px 14px; border-radius:10px; font-size:13px; margin-bottom:14px;}
-  .freshnessbox{background:rgba(255,77,79,.12); border:1px solid rgba(255,77,79,.65); color:#ff8b8d; padding:12px 14px; border-radius:10px; font-size:14px; font-weight:700; margin-bottom:14px; line-height:1.6;}
-  .weekly-ready{background:rgba(61,220,132,.10); border-color:var(--down); color:var(--down);}
-  .weekly-waiting{background:rgba(245,185,66,.10); border-color:var(--warn); color:var(--warn);}
-  .status-detail{display:block; font-weight:400; font-size:13px; margin-top:4px;}
-  .empty{color:var(--dim); padding:14px 0; font-size:13px;}
-  footer{color:var(--dim); font-size:11px; text-align:center; padding:16px 0 8px; line-height:1.8;}
-  select{background:var(--card2); border:1px solid var(--line); color:var(--txt); padding:8px 12px; border-radius:8px; font-size:14px;}
-  .opblock{margin-bottom:12px;}
-  .opblock:last-child{margin-bottom:0;}
-  .op-title{display:flex; align-items:center; gap:8px; font-size:14px; font-weight:700; padding:8px 12px; border-radius:10px 10px 0 0; border:1px solid var(--line); border-bottom:none;}
-  .op-title .cnt{font-size:12px; color:var(--dim); font-weight:600;}
-  .op-list{display:flex; flex-direction:column; gap:6px; padding:10px 12px; border:1px solid var(--line); border-radius:0 0 10px 10px; background:var(--card2);}
-  .op-row{display:flex; align-items:center; gap:10px; flex-wrap:wrap; font-size:13.5px; line-height:1.6;}
-  .op-title.sell{background:rgba(61,220,132,.08); color:var(--down);}
-  .op-title.buy{background:rgba(255,77,79,.08); color:var(--up);}
-  .op-title.reb{background:rgba(245,185,66,.08); color:var(--warn);}
-  .op-title.hold{background:rgba(128,140,160,.08); color:#9aa8bf;}
-  .order-input{background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:9px;font:inherit;max-width:100%;} .order-price{width:105px;background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:5px;padding:6px;} #order-holdings{width:100%;min-height:130px;margin:10px 0;} .order-controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0;}
-  @media (max-width:900px){ .cards{grid-template-columns:repeat(2,1fr);} .capbar input{width:100%;} }
-
-  #monthly-returns-section{background:radial-gradient(ellipse at 0 0,rgba(92,128,186,.10),transparent 60%),linear-gradient(145deg,#1b2538,#141d2d);border:1px solid #34425b;padding:24px 18px 20px;box-shadow:0 18px 40px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.055);border-radius:18px;}
-  #monthly-returns-section h2{font-size:19px;letter-spacing:.6px;margin-bottom:8px;}
-  #monthly-returns-section h2 .tag{background:#142032;border-color:#35455e;padding:5px 10px;}
-  .monthly-scroll{overflow-x:auto;max-width:100%;padding:2px 2px 12px;scrollbar-color:#40536f #141d2d;scrollbar-width:thin;}
-  .ext-years{border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}.ext-years th,.ext-years td{padding:6px 9px;border-bottom:1px solid #2a3b55;text-align:right}.ext-years th:first-child{text-align:left;color:#9fb3cf;position:sticky;left:0;background:#142034}
-  .monthly-returns{min-width:1100px;border-collapse:separate;border-spacing:7px 10px;table-layout:fixed;text-align:center;font-variant-numeric:tabular-nums;}
-  .monthly-returns td,.monthly-returns th{text-align:center;border-bottom:0;padding:13px 3px;}
-  .monthly-returns thead th{color:#8497b5;font-size:11px;font-weight:500;padding:8px 0;letter-spacing:.5px;}
-  .monthly-returns th:first-child{width:52px;position:sticky;left:0;background:#192437;z-index:2;border-radius:9px;}
-  .monthly-returns tbody th{color:#c4d2e6;font-size:13px;font-weight:700;}
-  .monthly-returns td{height:55px;border:1px solid transparent;border-radius:10px;font-size:12px;}
-  .monthly-returns td.month-tile{--tile-rgb:140,160,190;--tile-strength:.04;color:#c1cce0;background:linear-gradient(155deg,rgba(var(--tile-rgb),var(--tile-strength)),rgba(var(--tile-rgb),.025)),linear-gradient(180deg,#263249,#1a2436);border-color:rgba(var(--tile-rgb),.19);box-shadow:inset 0 1px 0 rgba(255,255,255,.095),inset 0 -2px 0 rgba(0,0,0,.19),0 4px 8px rgba(0,0,0,.20);font-weight:650;transition:transform .16s ease,box-shadow .16s ease;}
-  .monthly-returns td.up{color:#ff8e98;}
-  .monthly-returns td.down{color:#77e3b7;}
-  .monthly-returns tr:hover td.month-tile{background:linear-gradient(155deg,rgba(var(--tile-rgb),var(--tile-strength)),rgba(var(--tile-rgb),.025)),linear-gradient(180deg,#263249,#1a2436);}
-  .monthly-returns td.month-empty,.monthly-returns tr:hover td.month-empty{color:#4e607b;background:rgba(10,17,28,.18);border:1px dashed rgba(104,126,161,.14);box-shadow:none;}
-  .monthly-returns small{display:block;color:#a6b5cb;font-size:9px;font-weight:400;margin-top:4px;}
-  .monthly-returns td.month-current{outline:1px solid #7e9dcc;outline-offset:2px;}
-  .monthly-returns th:last-child{width:115px;}
-  .monthly-returns td.monthly-annual{font-size:14px;font-weight:750;border-color:rgba(var(--tile-rgb),.36);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),inset 0 -2px 0 rgba(0,0,0,.18),0 4px 12px rgba(0,0,0,.25);}
-  @media(hover:hover){.monthly-returns td.month-tile:hover{transform:translateY(-3px);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 8px 16px rgba(0,0,0,.30);}}
-  @media(prefers-reduced-motion:reduce){.monthly-returns td.month-tile{transition:none;}.monthly-returns td.month-tile:hover{transform:none;}}
-  @media(max-width:600px){#monthly-returns-section{padding:18px 10px;}.monthly-returns{border-spacing:6px 9px;}#monthly-returns-section h2{font-size:17px;}}
-
-  /* Compact monthly return cards. */
-  #monthly-returns-section{padding:16px 12px 12px;border-radius:14px;}
-  #monthly-returns-section h2{font-size:16px;margin-bottom:5px;}
-  #monthly-returns-section h2 .tag{padding:3px 8px;font-size:10px;}
-  #monthly-returns-section>.note{font-size:11px;line-height:1.6;}
-  .monthly-scroll{padding:0 0 6px;}
-  .monthly-returns{min-width:820px;border-spacing:4px 5px;}
-  .monthly-returns td,.monthly-returns th{padding:7px 2px;}
-  .monthly-returns td{height:36px;font-size:11px;border-radius:7px;}
-  .monthly-returns thead th{font-size:10px;padding:4px 0;letter-spacing:0;}
-  .monthly-returns th:first-child{width:40px;border-radius:7px;}
-  .monthly-returns tbody th{font-size:11px;}
-  .monthly-returns th:last-child{width:88px;}
-  .monthly-returns td.monthly-annual{font-size:12px;}
-  .monthly-returns small{font-size:8px;margin-top:1px;}
-  .monthly-returns td.month-tile{box-shadow:inset 0 1px 0 rgba(255,255,255,.09),inset 0 -1px 0 rgba(0,0,0,.18),0 2px 4px rgba(0,0,0,.18);}
-  .monthly-returns td.month-current{outline-offset:1px;}
-  @media(max-width:600px){#monthly-returns-section{padding:12px 8px;}.monthly-returns{border-spacing:3px 4px;}#monthly-returns-section h2{font-size:15px;}}
-
-  /* Shared compact depth, matching the monthly return cards. */
-  section{background:radial-gradient(ellipse at 0 0,rgba(92,128,186,.075),transparent 65%),linear-gradient(145deg,#1b2538,#151e2e);border-color:#34425b;border-radius:14px;padding:14px;box-shadow:0 8px 22px rgba(0,0,0,.17),inset 0 1px 0 rgba(255,255,255,.055);}
-  section h2{font-size:15px;margin-bottom:10px;}
-  .cards{gap:9px;margin-bottom:14px;}
-  .card{background:linear-gradient(155deg,#253249,#1a2436);border-color:#36455f;border-radius:10px;padding:12px 14px;box-shadow:inset 0 1px 0 rgba(255,255,255,.075),inset 0 -1px 0 rgba(0,0,0,.18),0 3px 8px rgba(0,0,0,.18);}
-  .card .v{font-size:20px;}.card .k{font-size:11px;}.card .s{line-height:1.5;}
-  .capbar input,.order-input,.order-price,.order-holdings,.order-controls input,.order-controls textarea,select,textarea.order-input,#order-holdings{background:linear-gradient(180deg,#141d2e,#1a263a);border:1px solid #3a4b67;border-radius:7px;box-shadow:inset 0 2px 4px rgba(0,0,0,.22),0 1px 0 rgba(255,255,255,.035);}
-  input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:2px solid #8fbaff;outline-offset:2px;}
-  button{background:linear-gradient(180deg,#72b5ff,#438ee0);border:1px solid #7dbaff;border-radius:7px;padding:8px 14px;box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 3px 7px rgba(0,0,0,.2);}
-  button.ghost{background:linear-gradient(160deg,#2a3750,#1c293e);border-color:#3c4d68;color:#bdcbe0;box-shadow:inset 0 1px 0 rgba(255,255,255,.055),0 2px 5px rgba(0,0,0,.15);}
-  .op-title{border-radius:9px 9px 0 0;box-shadow:inset 0 1px 0 rgba(255,255,255,.065);padding:7px 11px;}
-  .op-list{background:linear-gradient(150deg,#202d43,#1b2639);border-radius:0 0 9px 9px;box-shadow:inset 0 -1px 0 rgba(0,0,0,.18),0 3px 8px rgba(0,0,0,.13);padding:9px 11px;}
-  .badge{border-radius:7px;box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 2px 4px rgba(0,0,0,.12);}
-  section h2 .tag{background:linear-gradient(180deg,#243148,#19263a);border-color:#3a4963;border-radius:7px;box-shadow:inset 0 1px 0 rgba(255,255,255,.04);}
-  .warnbox,.freshnessbox{border-radius:10px;box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 3px 9px rgba(0,0,0,.13);}
-  section table:not(.monthly-returns) thead{background:rgba(42,57,82,.4);}
-  section table:not(.monthly-returns) th{font-size:12px;}
-  section table:not(.monthly-returns) td{padding-top:9px;padding-bottom:9px;}
-  @media(max-width:600px){body{padding:12px;}section{padding:12px;}.card{padding:10px 11px;}.card .v{font-size:19px;}h1{font-size:19px;}header{gap:8px;}}
 __DASHBOARD_CSS__
 </style>
 </head>
@@ -361,7 +230,7 @@ __DASHBOARD_CSS__
 <script>__INTRO_UI_JS__</script>
 <div class="wrap">
   <header>
-    <h1>🌩️ 天穹紅蓮三重脈衝時空追擊者<small>V5.0.0 模擬 Dashboard｜RSI 單一選股策略</small></h1>
+    <h1><svg class="brand-mark" viewBox="0 0 36 36" aria-hidden="true"><path d="M18 5c4.6 5 6.6 9.800 6.600 14.200S22 27.400 18 30c-4-2.600-6.600-6.400-6.600-10.800S13.400 10 18 5Z" fill="#ff5c5c"/><path d="M4 13.500c4.700.4 8.300 2.500 10.300 6 1.700 3 2.300 6.500 3.700 10.500-9-.6-14-6.600-14-16.500Z" fill="#c9283f"/><path d="M32 13.500c-4.700.4-8.300 2.500-10.300 6-1.700 3-2.300 6.500-3.700 10.500 9-.6 14-6.600 14-16.500Z" fill="#c9283f"/></svg><span>天穹紅蓮三重脈衝時空追擊者 <small>V5.0.0 模擬｜RSI 單一選股策略</small></span></h1>
     <div class="meta">
       策略版本：<b>V5.0.0</b>｜最近調倉日：<b id="m-rebal"></b><br>
       股價更新：<b id="m-px"></b>（每日收盤）
@@ -377,10 +246,10 @@ __DASHBOARD_CSS__
 
 <section class="result-overview"><h2>本次調倉摘要 <small>依你輸入的兩週總資金計算</small></h2><div class="result-metrics"><div class="result-metric buy"><label>買進／加碼</label><strong id="preview-buy-count">—</strong></div><div class="result-metric sell"><label>賣出／減碼</label><strong id="preview-sell-count">—</strong></div><div class="result-metric"><label>調整後股票倉位</label><strong id="preview-exposure">—</strong></div><div class="result-metric cash"><label>預估剩餘資金</label><strong id="preview-cash">—</strong></div></div><p id="preview-result-note" class="result-note">輸入兩週總資金後，查看這次需要買賣的股數。</p></section>
 <section class="capital-panel">
-    <h2>💰 總資金（持股市值＋現金）</h2>
+    <h2>總資金（持股市值＋現金）</h2>
     <div class="capbar">
-      <label for="cap-previous">上週總資金</label><input type="number" id="cap-previous" min="10000" max="1000000000000" step="1" placeholder="有持股紀錄可留空">
-      <label for="cap">本週總資金</label><input type="number" id="cap" min="10000" step="10000" placeholder="手動輸入本週總資金">
+      <label for="cap-previous">上週總資金</label><input type="number" id="cap-previous" min="10000" max="1000000000000" step="1" placeholder="有紀錄可留空">
+      <label for="cap">本週總資金</label><input type="number" id="cap" min="10000" step="10000" placeholder="輸入本週總資金">
       <button id="cap-apply">計算本週買賣</button>
       <button id="cap-reset" class="ghost">重新設定</button>
     </div>
@@ -396,7 +265,7 @@ __DASHBOARD_CSS__
 
   <section class="orders-panel"><div class="orders-heading"><h2>本週理論買賣清單</h2><span>琥珀色為減碼，綠色為全部賣出</span></div><div id="weekly-capital-error" class="note" role="status">請輸入兩週總資金，再按「計算本週買賣」。</div><div id="weekly-capital-results" hidden><div id="weekly-capital-summary" class="note"></div><div id="weekly-capital-basis" class="note basis-note"></div><div class="orders-actions"><button id="weekly-capital-copy" class="ghost">複製買賣清單</button><button id="weekly-capital-tg" class="ghost">存到 Telegram</button><button id="weekly-capital-backup" class="ghost">複製備份碼</button><span id="weekly-capital-copy-note" class="note"></span></div><div id="weekly-capital-table"></div></div><details class="backup-import"><summary>換電腦或手機？貼上備份碼</summary><textarea id="weekly-capital-import-text" rows="3" placeholder="貼上 Telegram 裡的整段訊息，或「V5備份1:」開頭的備份碼"></textarea><button id="weekly-capital-import" class="ghost">匯入備份</button><div id="weekly-capital-import-note" class="note"></div></details><button id="weekly-capital-clear" class="ghost clear-records">清除理論股數紀錄</button></section>
   <section>
-    <details id="order-planner"><summary style="cursor:pointer;font-weight:700">🧾 輸入實際持股：買賣清單改用你的真實股數計算（建議）</summary>
+    <details id="order-planner"><summary>輸入實際持股：買賣清單改用你的真實股數計算（建議）</summary>
       <div class="note">每行輸入「股票代號 股數」或「名稱 股數」，例如 2033 100 或 大世科 71；單位是股，不是張。目前沒有持股請填「空手」。<b>請輸入完整、已可交易的持股；待領配股不要算入。</b>按「計算」後會記在這台裝置的瀏覽器，下次打開自動帶入；不會上傳或寫回模擬持倉，按「清除當次資料」即刪除。</div>
       <label for="order-holdings">當次持股</label><textarea id="order-holdings" class="order-input" placeholder="大世科 71&#10;2412 104"></textarea>
       <div class="order-controls">
@@ -410,7 +279,7 @@ __DASHBOARD_CSS__
     <div id="delivery-check-note" class="note"></div>
   </section>
 
-  <details id="model-reference"><summary style="cursor:pointer;font-weight:700">📚 策略模型參考（不是本次個人下單清單）</summary>
+  <details id="model-reference"><summary>策略模型參考（不是本次個人下單清單）</summary>
       <span class="cap-info">試算資金：<b id="cap-now"></b>｜配置後預估現金（<span id="cap-bufpct"></span>）：<b id="cap-cash"></b>｜整股預估投入：<b id="cap-invest"></b></span>
     <div id="selectionnote" class="note"></div>
     <div id="allocationnote" class="note"></div>
@@ -418,7 +287,7 @@ __DASHBOARD_CSS__
   <div class="cards" id="cards"></div>
 
   <section>
-    <h2><span id="ops-title">📋 最近一期模擬清單</span> <span class="tag">操作順序：先賣 → 減碼 → 買 → 加碼 → 持有</span></h2>
+    <h2><span id="ops-title">最近一期模擬清單</span> <span class="tag">操作順序：先賣 → 減碼 → 買 → 加碼 → 持有</span></h2>
     <div id="ops"></div>
     <div id="restrictednote" class="note"></div>
     <details id="pendingbox" class="note" style="display:none"><summary id="pendingsummary"></summary><div id="pendingnote"></div></details>
@@ -426,7 +295,7 @@ __DASHBOARD_CSS__
   </section>
 
   <section>
-    <h2>💼 持股與買賣明細 <span class="tag">V6 策略係數（入場排名分檔，整股權重依本金調整）</span></h2>
+    <h2>持股與買賣明細 <span class="tag">V6 策略係數（入場排名分檔，整股權重依本金調整）</span></h2>
     <div style="overflow-x:auto">
     <table id="holdtbl">
       <thead><tr>
@@ -437,14 +306,14 @@ __DASHBOARD_CSS__
     </table>
     </div>
     <div id="sellnote" class="note"></div>
-    <div class="note">🔸 動作說明：BUY=買入｜SELL=賣出｜REBALANCE_BUY=加碼｜REBALANCE_SELL=減碼｜HOLD=不動（買紅賣綠＝台股習慣）。<br>
-    🔸 此處權重屬於共用模型帳戶，不會隨你輸入的本金改變。個人資金試算另在上方計算。<br>
-    🔸 <b style="color:var(--warn)">🟡 加碼／減碼（REBALANCE）= 該檔持倉權重偏離目標超過策略的一般 100% 差距門檻，或整體倉位需要修復，才需要調</b>。舊持股減少一般加減碼；退出、新股加入、90～95% 倉位修復仍執行。<br>
-    🔸 系統未連接券商庫存；若有未成交，請在當次持股區填入完整實際持股，核對與上方目標的差額。</div>
+    <div class="note">動作說明：BUY=買入｜SELL=賣出｜REBALANCE_BUY=加碼｜REBALANCE_SELL=減碼｜HOLD=不動（買紅賣綠＝台股習慣）。<br>
+    此處權重屬於共用模型帳戶，不會隨你輸入的本金改變。個人資金試算另在上方計算。<br>
+    <b style="color:var(--warn)">加碼／減碼（REBALANCE）= 該檔持倉權重偏離目標超過策略的一般 100% 差距門檻，或整體倉位需要修復，才需要調</b>。舊持股減少一般加減碼；退出、新股加入、90～95% 倉位修復仍執行。<br>
+    系統未連接券商庫存；若有未成交，請在當次持股區填入完整實際持股，核對與上方目標的差額。</div>
   </section>
 
   <section id="histsec" style="display:none">
-    <h2>🕘 歷史調倉週 <span class="tag">金額按目前本金估算</span></h2>
+    <h2>歷史調倉週 <span class="tag">金額按目前本金估算</span></h2>
     <div class="capbar">
       <label style="color:var(--dim); font-size:13px;">切換查看歷史週（僅顯示，不影響本週操作）：</label>
       <select id="histsel"></select>
@@ -455,7 +324,7 @@ __DASHBOARD_CSS__
   </details>
 
   <section id="performance-section">
-    <h2>📊 <span id="p-ver-title">V6</span> 歷史績效互動計算器 <span class="tag">策略 <span id="p-ver"></span>｜全期 CAGR <span id="p-cagr" class="up"></span>｜全期 MDD <span id="p-mdd" class="down"></span></span></h2>
+    <h2><span id="p-ver-title">V6</span> 歷史績效互動計算器 <span class="tag">策略 <span id="p-ver"></span>｜全期 CAGR <span id="p-cagr" class="up"></span>｜全期 MDD <span id="p-mdd" class="down"></span></span></h2>
     <p class="note perf-intro">輸入假設投入的本金、選擇年份，數字與下方圖表立即同步；此處與上方調倉資金分開。</p>
     <div class="capbar perf-controls">
       <label for="pc-cap">回測本金</label><input type="number" id="pc-cap" min="1" step="10000" placeholder="例如：100000">
@@ -531,7 +400,7 @@ const F = (n, d) => (n==null || isNaN(n)) ? "—" : Number(n).toLocaleString("zh
 const P = (n, d) => (n==null || isNaN(n)) ? "—" : (n*100).toFixed(d||1) + "%";
 const M = (n) => (n==null || isNaN(n)) ? "—" : "NT$" + Number(n).toLocaleString("zh-TW", {maximumFractionDigits: 0});
 
-const ACT_LABEL = {BUY:"🟢 買進", SELL:"🔴 賣出", REBALANCE_BUY:"🟡 加碼", REBALANCE_SELL:"🟡 減碼", HOLD:"⚪ 持有"};
+const ACT_LABEL = {BUY:"買進", SELL:"賣出", REBALANCE_BUY:"加碼", REBALANCE_SELL:"減碼", HOLD:"持有"};
 const ACT_CLS = {BUY:"b-buy", SELL:"b-sell", REBALANCE_BUY:"b-rebup", REBALANCE_SELL:"b-rebdn", HOLD:"b-hold"};
 const ORDER = ["SELL", "REBALANCE_SELL", "BUY", "REBALANCE_BUY", "HOLD"];
 
@@ -622,7 +491,7 @@ function renderFreshnessStatus() {
   box.className = 'freshnessbox weekly-' + result.state;
   $("weekly-title").textContent = result.title; if(document.getElementById("preview-ready-label"))document.getElementById("preview-ready-label").textContent=result.title;
   $("weekly-detail").textContent = result.detail;
-  $("ops-title").textContent = result.state === 'ready' ? '📋 本週我要做什麼' : '📋 最近一期模擬清單（本週尚未確認）';
+  $("ops-title").textContent = result.state === 'ready' ? '本週我要做什麼' : '最近一期模擬清單（本週尚未確認）';
   if ($('cards').childElementCount) {
     renderCards();
     renderSellNote();
@@ -699,10 +568,10 @@ function renderCards() {
     ["整股預估投入", M(investAmt), "目標股數 × 顯示價格", ""],
     ["CAGR(回測)", P(DATA.perf.cagr, 2), "截至 " + (DATA.perf.completed_through || DATA.perf.nav?.at(-1)?.[0] || '—'), "up"],
     ["MDD(回測)", P(DATA.perf.mdd, 2), "每日資產估值的最大回撤", "down"],
-    [period + "買進", (c.BUY||0) + " 檔", "🟢 BUY", "up"],
-    [period + "賣出", (c.SELL||0) + " 檔", "🔴 SELL", "down"],
-    ["加碼/減碼", (c.REBALANCE_BUY||0) + "/" + (c.REBALANCE_SELL||0), "🟡 減少加減碼", ""],
-    ["持有不動", (c.HOLD||0) + " 檔", "⚪ HOLD", ""],
+    [period + "買進", (c.BUY||0) + " 檔", "BUY", "up"],
+    [period + "賣出", (c.SELL||0) + " 檔", "SELL", "down"],
+    ["加碼/減碼", (c.REBALANCE_BUY||0) + "/" + (c.REBALANCE_SELL||0), "減少加減碼", ""],
+    ["持有不動", (c.HOLD||0) + " 檔", "HOLD", ""],
   ];
   $("cards").innerHTML = cards.map(x =>
     '<div class="card"><div class="k">' + x[0] + '</div><div class="v ' + x[3] + '">' + x[1] + '</div><div class="s">' + x[2] + '</div></div>'
@@ -750,35 +619,35 @@ function renderOps() {
   sells.sort((x, y) => (y.current_weight||0) - (x.current_weight||0) || cmp(x.rank, y.rank) || String(x.code).localeCompare(String(y.code)));
 
   const blocks = [];
-  if (sells.length) blocks.push({key:"SELL", title:"🔴 先賣出", rows: sells.map(s => ({
+  if (sells.length) blocks.push({key:"SELL", title:"先賣出", rows: sells.map(s => ({
     code: s.code, name: s.name, rank: s.rank, px: s.price,
     weight: s.current_weight || 0, reason: s.reason, cls:"sell",
     line: s.name + "｜Rank " + (s.rank||"—") + "｜模型退出｜原因 " + (s.reason||"—")
   }))});
 
   const rebSell = SORTER["REBALANCE_SELL"](g.REBALANCE_SELL||[]);
-  if (rebSell.length) blocks.push({key:"REBALANCE_SELL", title:"🟡 再減碼（權重／總持倉調整）", rows: rebSell.map(r => ({
+  if (rebSell.length) blocks.push({key:"REBALANCE_SELL", title:"再減碼（權重／總持倉調整）", rows: rebSell.map(r => ({
     code: r.code, name: r.name, rank: r.rank, px: r.px,
     weight: Math.abs(r.weight_diff||0), cls:"reb",
     line: r.name + "｜Rank " + (r.rank||"—") + "｜模型調整後權重 " + P(r.target_weight,2)
   }))});
 
   const buys = SORTER["BUY"](g.BUY||[]);
-  if (buys.length) blocks.push({key:"BUY", title:"🟢 再買入", rows: buys.map(r => ({
+  if (buys.length) blocks.push({key:"BUY", title:"再買入", rows: buys.map(r => ({
     code: r.code, name: r.name, rank: r.rank, px: r.px,
     weight: r.target_weight || 0, cls:"buy",
     line: r.name + "｜Rank " + (r.rank||"—") + "｜模型調整後權重 " + P(r.target_weight,2)
   }))});
 
   const rebBuy = SORTER["REBALANCE_BUY"](g.REBALANCE_BUY||[]);
-  if (rebBuy.length) blocks.push({key:"REBALANCE_BUY", title:"🟡 再加碼（權重／總持倉調整）", rows: rebBuy.map(r => ({
+  if (rebBuy.length) blocks.push({key:"REBALANCE_BUY", title:"再加碼（權重／總持倉調整）", rows: rebBuy.map(r => ({
     code: r.code, name: r.name, rank: r.rank, px: r.px,
     weight: r.weight_diff || 0, cls:"reb",
     line: r.name + "｜Rank " + (r.rank||"—") + "｜模型調整後權重 " + P(r.target_weight,2)
   }))});
 
   const holds = SORTER["HOLD"](g.HOLD||[]);
-  if (holds.length) blocks.push({key:"HOLD", title:"⚪ 模型續抱", rows: holds.map(r => ({
+  if (holds.length) blocks.push({key:"HOLD", title:"模型續抱", rows: holds.map(r => ({
     code: r.code, name: r.name, rank: r.rank, px: r.px,
     weight: r.target_weight || 0, cls:"hold",
     line: r.name + "｜Rank " + (r.rank||"—") + "｜模型調整後權重 " + P(r.target_weight,2)
@@ -821,7 +690,7 @@ function renderHoldings() {
       '<td class="num">' + P(h.target_weight, 2) + '</td>' +
       '<td class="num">' + P(h.current_weight, 2) + '</td>' +
       '<td class="num tgt">' + P((h.target_weight || 0) - (h.current_weight || 0), 2) + '</td>' +
-      '<td class="num">' + F(pxNow, 2) + (h.price_kind === 'EX_RIGHTS_REFERENCE' ? ' <span class="tag">除權息／減資參考價</span>' : '') + ' <span style="color:var(--dim);font-size:11px">' + (h.px_date || DATA.price_basis_date || DATA.px_date || "") + '</span></td>' +
+      '<td class="num">' + F(pxNow, 2) + (h.price_kind === 'EX_RIGHTS_REFERENCE' ? ' <span class="tag">除權息／減資參考價</span>' : '') + ' <span style="color:var(--dim);font-size:12px">' + (h.px_date || DATA.price_basis_date || DATA.px_date || "") + '</span></td>' +
     '</tr>';
   }).join("");
 }
@@ -829,7 +698,7 @@ function renderHoldings() {
 function renderSellNote() {
   const period = weeklyReadiness(DATA, taipeiDate(), publicWeeklyStatus).state === 'ready' ? '本週' : '最近一期';
   $("sellnote").innerHTML = (DATA.sells||[]).length
-    ? "🔴 " + period + "賣出 " + (DATA.sells||[]).length + " 檔：" + (DATA.sells||[]).map(s => s.name + "（" + (s.reason||"") + "）").join("、")
+    ? "" + period + "賣出 " + (DATA.sells||[]).length + " 檔：" + (DATA.sells||[]).map(s => s.name + "（" + (s.reason||"") + "）").join("、")
     : period + "無賣出。";
 }
 
@@ -878,7 +747,7 @@ function renderMonthlyReturns(range) {
     const value=ret*100,rounded=Number(value.toFixed(2));
     cell.textContent=(rounded>0?'+':'')+rounded.toFixed(2)+'%';
     cell.classList.add('month-tile');
-    if(rounded){cell.classList.add(rounded>0?'up':'down');cell.style.setProperty('--tile-rgb',rounded>0?'255,99,112':'65,211,159');cell.style.setProperty('--tile-strength',(.09+Math.min(Math.abs(value)/20,1)*.19).toFixed(3));}
+    if(rounded){cell.classList.add(rounded>0?'up':'down');cell.style.setProperty('--tile-rgb',rounded>0?'232,72,92':'38,160,118');cell.style.setProperty('--tile-strength',(.09+Math.min(Math.abs(value)/20,1)*.19).toFixed(3));}
   }
   for(const [year,annual] of [...years].reverse()){
     if(range&&(Number(year)<range.startYear||Number(year)>range.endYear))continue;
@@ -935,12 +804,12 @@ function renderHist() {
       .concat(SORTER["HOLD"](g.HOLD||[]))
       .map(a => {
         const w = a.action === "REBALANCE_SELL" ? Math.abs(a.weight_diff||0) : (a.action === "BUY" || a.action === "REBALANCE_BUY" || a.action === "SELL" ? (a.action === "SELL" ? a.current_weight||0 : a.target_weight||0) : a.target_weight||0);
-        return '<div class="action-row"><span class="tag ' + ACT_CLS[a.action] + '">' + ACT_LABEL[a.action] + '</span><span>' +
+        return '<div class="op-row"><span class="badge ' + ACT_CLS[a.action] + '">' + ACT_LABEL[a.action] + '</span><span>' +
           a.stock_name + '｜當期模型調整後權重 ' + P(a.target_weight || 0,2) + '</span></div>';
       }).join("");
     $("histview").innerHTML = '<div class="note">調倉日：' + h.rebalance_date + '｜訊號基準：' + h.sig_date + '｜' +
       '版本：' + (h.release_version || h.strategy_version || '歷史版本') + '｜BUY ' + (h.counts.BUY||0) + ' / SELL ' + (h.counts.SELL||0) + ' / REBAL ' + ((h.counts.REBALANCE_BUY||0)+(h.counts.REBALANCE_SELL||0)) + ' / HOLD ' + (h.counts.HOLD||0) + '</div>' +
-      (rows || '<div class="empty">該週無明細</div>') +
+      (rows ? '<div class="op-list" style="margin-top:12px">' + rows + '</div>' : '<div class="empty">該週無明細</div>') +
       ((h.actions || []).some(a => a.action !== 'SELL' && a.allocation_eligible === false) ? '<div class="note">另有歷史受限資產，未列入可下單明細。</div>' : '');
   });
   sel.value = DATA.history.length - 1;
@@ -982,10 +851,10 @@ HistoricalPerformance.init({perf:DATA.perf,onRange:renderMonthlyReturns});
   if(typeof echarts==='undefined')return;
   const chart=echarts.init($("ext-chart"));
   chart.setOption({grid:{left:58,right:16,top:18,bottom:34},tooltip:{trigger:'axis',valueFormatter:v=>M(v)},
-    xAxis:{type:'time',axisLabel:{color:'#9fb3cf'}},
-    yAxis:{type:'log',axisLabel:{color:'#9fb3cf',formatter:v=>v>=1e6?(v/1e6)+'M':(v>=1e3?(v/1e3)+'K':v)},splitLine:{lineStyle:{color:'#2a3b55'}}},
-    series:[{type:'line',showSymbol:false,data:E.nav,lineStyle:{width:2,color:'#8fc4ff'},
-      markArea:{silent:true,itemStyle:{color:'rgba(255,192,121,.07)'},data:[[{xAxis:E.start},{xAxis:'2014-12-31'}]]}}]});
+    xAxis:{type:'time',axisLabel:{color:'#b9c7dd'}},
+    yAxis:{type:'log',axisLabel:{color:'#b9c7dd',formatter:v=>v>=1e6?(v/1e6)+'M':(v>=1e3?(v/1e3)+'K':v)},splitLine:{lineStyle:{color:'rgba(160,190,240,.14)'}}},
+    series:[{type:'line',showSymbol:false,data:E.nav,lineStyle:{width:2,color:'#8cc4ff'},
+      markArea:{silent:true,itemStyle:{color:'rgba(255,255,255,.05)'},data:[[{xAxis:E.start},{xAxis:'2014-12-31'}]]}}]});
   addEventListener('resize',()=>chart.resize());
 }catch(error){console.error('延伸回測區塊顯示失敗',error);}})();
 ORDER_PLANNER_UI=initOrderPlanner({data:DATA,money:M,getCapital:()=>WEEKLY_CAPITAL_UI?.getCapital()||USER_CAPITAL,onHoldings:()=>WEEKLY_CAPITAL_UI?.recalculate(),getTargets:()=>{const targets=WEEKLY_CAPITAL_UI?.getTargets();if(!targets)throw Error('請先完成上方兩週總資金計算，再核對實際持股。');return targets;}});

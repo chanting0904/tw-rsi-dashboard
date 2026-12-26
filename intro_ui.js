@@ -12,18 +12,18 @@
  try{localStorage.setItem(key,today);}catch(_){}
 
  const css=`
- #v5-intro{position:fixed;inset:0;z-index:2147483000;background:#0b0f19;overflow:hidden;cursor:pointer;font-family:"Segoe UI","Microsoft JhengHei",sans-serif}
+ #v5-intro{position:fixed;inset:0;z-index:2147483000;background:#0b101b;overflow:hidden;cursor:pointer;font-family:"Segoe UI","Microsoft JhengHei",sans-serif}
  #v5-intro .grid{position:absolute;inset:0;background-image:radial-gradient(rgba(77,163,255,.18) 1px,transparent 1px);background-size:22px 22px;opacity:0}
- #v5-intro .core{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;color:#e8edf5;z-index:3;padding:14px 22px;border-radius:16px;background:rgba(11,15,25,.72)}
+ #v5-intro .core{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;color:#f0f4fc;z-index:3;padding:14px 22px;border-radius:16px;background:rgba(11,16,27,.72)}
  #v5-intro .logo{width:64px;height:64px;margin:0 auto 12px;border-radius:16px;display:grid;place-items:center;font-weight:800;font-size:22px;letter-spacing:1px;
-  background:linear-gradient(135deg,#ff4d4f,#f5c542);color:#0b0f19}
- #v5-intro .say{font-size:13px;color:#8fa0b8;letter-spacing:1px;min-height:18px}
+  background:linear-gradient(135deg,#ff4d4f,#f5c542);color:#0b101b}
+ #v5-intro .say{font-size:13px;color:#b9c7dd;letter-spacing:1px;min-height:18px}
  #v5-intro .box{position:absolute;border:1.5px solid var(--c);border-radius:8px;overflow:hidden;width:0;height:0;opacity:0;box-shadow:0 0 12px -2px var(--c)}
  #v5-intro .ln{position:absolute;border-radius:4px;background:var(--c);width:0;opacity:0}
  #v5-intro .ring{position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px;border:2px solid var(--c);border-radius:50%;opacity:0}
  #v5-intro .cur{position:absolute;left:0;top:0;opacity:0;width:18px;height:22px;z-index:2;filter:drop-shadow(0 0 6px var(--c))}
- #v5-intro .cur b{position:absolute;left:14px;top:16px;font:600 10px/1 "Segoe UI","Microsoft JhengHei",sans-serif;color:#0b0f19;background:var(--c);border-radius:4px;padding:2px 4px;white-space:nowrap}
- #v5-intro .skip{position:absolute;right:16px;bottom:16px;z-index:4;background:rgba(255,255,255,.08);color:#e8edf5;border:1px solid rgba(255,255,255,.2);border-radius:999px;padding:6px 14px;font-size:12px;cursor:pointer}
+ #v5-intro .cur b{position:absolute;left:14px;top:16px;font:600 12px/1 "Segoe UI","Microsoft JhengHei",sans-serif;color:#0b101b;background:var(--c);border-radius:4px;padding:2px 4px;white-space:nowrap}
+ #v5-intro .skip{position:absolute;right:16px;bottom:16px;z-index:4;background:rgba(255,255,255,.08);color:#f0f4fc;border:1px solid rgba(255,255,255,.2);border-radius:999px;padding:6px 14px;font-size:12px;cursor:pointer}
  #v5-intro .bar{position:absolute;left:0;bottom:0;height:3px;width:100%;background:linear-gradient(90deg,#ff4d4f,#f5c542,#4da3ff);transform-origin:left;transform:scaleX(0)}`;
  const style=document.createElement('style');style.textContent=css;document.head.appendChild(style);
  const root=document.createElement('div');root.id='v5-intro';root.setAttribute('aria-hidden','true');
@@ -117,7 +117,7 @@
    const fin=c.frames[c.frames.length-1];
    c.frames.push({t:3750,x:fin.x,y:fin.y,o:1},{t:4050,x:fin.x,y:fin.y,o:0});
    const el=document.createElement('div');el.className='cur';el.style.setProperty('--c',c.c);
-   el.innerHTML='<svg viewBox="0 0 18 22" width="18" height="22"><path d="M1 1 L1 17 L5.5 13 L8.5 20.5 L11.5 19.2 L8.6 12 L15 12 Z" fill="'+c.c+'" stroke="#0b0f19" stroke-width="1.2" stroke-linejoin="round"/></svg><b>'+names[c.i]+'</b>';
+   el.innerHTML='<svg viewBox="0 0 18 22" width="18" height="22"><path d="M1 1 L1 17 L5.5 13 L8.5 20.5 L11.5 19.2 L8.6 12 L15 12 Z" fill="'+c.c+'" stroke="#0b101b" stroke-width="1.2" stroke-linejoin="round"/></svg><b>'+names[c.i]+'</b>';
    root.appendChild(el);
    let prev=-1;
    const kf=c.frames.filter(f=>{if(f.t<=prev)return false;prev=f.t;return true;}).map(f=>({offset:f.t/4050,transform:`translate(${f.x}px,${f.y}px)`,opacity:f.o,easing:'cubic-bezier(.4,0,.3,1)'}));

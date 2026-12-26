@@ -61,7 +61,7 @@
             input.addEventListener('change',()=>{prices[row.code]=input.value===''?null:Number(input.value);render();});cell.appendChild(input);
           }else cell.textContent='—';
           const note=document.createElement('div');note.className='note';note.textContent='行情 '+(row.price_date||'缺漏')+'｜狀態核對 '+(row.status_date||'缺漏');cell.appendChild(note);
-          if(row.prepay){const flag=document.createElement('div');flag.className='note';flag.style.color='#ffb35c';flag.textContent='⚠ '+row.prepay.label+'（'+row.prepay.start+'～'+row.prepay.end+'）：下單即扣全額';cell.appendChild(flag);}
+          if(row.prepay){const flag=document.createElement('div');flag.className='note';flag.style.color='#ffca78';flag.textContent='⚠ '+row.prepay.label+'（'+row.prepay.start+'～'+row.prepay.end+'）：下單即扣全額';cell.appendChild(flag);}
           tr.insertCell().textContent=row.issues.length?row.issues.join('；'):row.side==='BUY'?money(row.amount+row.fee):row.side==='SELL'?money(row.amount-row.fee):'—';
         }
         const summary=$('order-summary');summary.className='note';

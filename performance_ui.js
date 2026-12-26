@@ -74,17 +74,17 @@
           charts.connect('v5-performance');
         }
         const returns = $('pc-view').value === 'return';
-        const axisColor = '#91a5c4';
+        const axisColor = '#b9c7dd';
         const base = {
           animation: false, backgroundColor: 'transparent',
           grid: {left: 12, right: 24, top: 20, bottom: 12, containLabel: true},
-          tooltip: {trigger: 'axis', confine: true, backgroundColor: '#18263b', borderColor: '#405876',
-            textStyle: {color: '#edf4ff'}, axisPointer: {type: 'line', lineStyle: {color: '#a1bde0', type: 'dashed'}}},
+          tooltip: {trigger: 'axis', confine: true, backgroundColor: '#26344e', borderWidth: 0,
+            textStyle: {color: '#f5f5f7'}, axisPointer: {type: 'line', lineStyle: {color: '#b9c7dd', type: 'dashed'}}},
           xAxis: {type: 'time', boundaryGap: false, min: result.basisDate, max: result.endDate,
-            axisLine: {lineStyle: {color: '#34465e'}}, axisTick: {show: false},
+            axisLine: {lineStyle: {color: 'rgba(160,190,240,.3)'}}, axisTick: {show: false},
             axisLabel: {color: axisColor, hideOverlap: true}},
           yAxis: {type: 'value', axisLabel: {color: axisColor}, splitNumber: 4,
-            splitLine: {lineStyle: {color: '#34465e', type: 'dashed', opacity: .5}}}
+            splitLine: {lineStyle: {color: 'rgba(160,190,240,.14)'}}}
         };
         const compact = v => Math.abs(v) >= 100000000 ? (v / 100000000).toFixed(1) + '億'
           : Math.abs(v) >= 10000 ? (v / 10000).toFixed(1).replace(/\.0$/, '') + '萬' : Math.round(v).toLocaleString('zh-TW');
@@ -93,15 +93,15 @@
           yAxis: {...base.yAxis, axisLabel: {color: axisColor, formatter: v => returns ? Number(v).toLocaleString('zh-TW', {maximumFractionDigits: 2}) + '%' : compact(v)}},
           series: [{name: returns ? '累積報酬' : '模擬資產', type: 'line', smooth: false,
             data: returns ? result.returnSeries : result.navSeries, showSymbol: false,
-            lineStyle: {color: '#78b5ff', width: 2},
+            lineStyle: {color: '#8cc4ff', width: 2},
             areaStyle: {color: {type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
-              colorStops: [{offset: 0, color: 'rgba(91,165,255,.25)'}, {offset: 1, color: 'rgba(91,165,255,.01)'}]}}}]
+              colorStops: [{offset: 0, color: 'rgba(110,170,255,.30)'}, {offset: 1, color: 'rgba(110,170,255,0)'}]}}}]
         }, true);
         instances[1].setOption({...base,
           tooltip: {...base.tooltip, valueFormatter: v => Number(v).toFixed(2) + '%'},
           yAxis: {...base.yAxis, max: 0, axisLabel: {color: axisColor, formatter: v => Number(v).toFixed(0) + '%'}},
           series: [{name: '距離區間高點', type: 'line', smooth: false, data: result.ddSeries,
-            showSymbol: false, lineStyle: {color: '#62cdb0', width: 1.5}, areaStyle: {color: 'rgba(98,205,176,.16)'}}]
+            showSymbol: false, lineStyle: {color: '#68e3ae', width: 1.5}, areaStyle: {color: 'rgba(104,227,174,.15)'}}]
         }, true);
       } catch (_) {
         clearCharts('圖表暫時無法載入；上方績效數字、買賣清單與股數試算仍可使用。');
