@@ -22,6 +22,7 @@ import numpy as np
 import pandas as pd
 
 ALARM, WATCH, DAYS = -1.92, -0.08, 80
+SWING = {'營收加速': (0.30, -0.64, 0.32), '強勢': (0.66, -1.05, -0.02), '弱勢出場': (0.34, -0.53, 0.38)}   # 2015-06～2025：每日標準差；80 日 t 值的 2.5%、10% 分位（N112）
 LINES = {'強勢': (-3.41, 0.20), '弱勢出場': (-1.76, 0.86)}   # 警報、注意
 
 
@@ -119,6 +120,10 @@ def show(name, s, alarm, watch):
     total = s.sum()
     state = '警報：現象可能失效' if total < alarm else '注意：偏弱' if total < watch else '沒有警報（不代表有效）'
     print(f'【{name}】{s.index[0].date()}～{s.index[-1].date()}，{len(s)} 個交易日，累計 {total:+.2f} 百分點 → {state}')
+    base, low, few = SWING[name]
+    t = total / (s.std() * len(s) ** .5)
+    word = '異常' if t < low else '少見' if t < few else '常見'
+    print(f'  波動調整（只供參考，不取代上面的界線）：每日起伏是平常的 {s.std() / base:.1f} 倍，調整後 t {t:+.2f}，歷史上算{word}')
     if abs(len(s) - DAYS) > 5:
         print(f'注意：界線是以 {DAYS} 個交易日定的，目前 {len(s)} 日，判讀只供參考')
 
