@@ -48,6 +48,7 @@ LOG = HERE / "shadow_revenue.jsonl"
 REPORT = HERE / "shadow_revenue.md"
 DB = ROOT / "local_db" / "monthly_revenue.sqlite3"
 LIVE_START, FIXED, SR_FIXED, RMA_FIXED, ADX_FIXED = "2026-10-02", "2026-11-23", "2026-12-12", "2026-12-21", "2026-12-24"
+CAND_FIXED = "2026-12-26"   # 完整候選（只用營收加速＋ADX 出場＋分五天）登記日
 HI, HI_X, LO, LO_X = 0.3, 1.5, 0.0, 0.5
 AGE_S, AGE_M = 45, 0.1
 ADX_N, ADX_TH, ADX_MA = 14, 25, 20
@@ -311,7 +312,8 @@ def main():
                 "V6＋ADX 出場（觀察）": (ctx7, None),
                 "只用營收加速＋ADX 出場（觀察）": (ctx7, ("SRN", fR, None))}
 
-    split = {"V6 原版": "V6 分五天調倉（觀察）", "只用營收加速（RMA，觀察）": "只用營收加速 分五天調倉（觀察）"}
+    split = {"V6 原版": "V6 分五天調倉（觀察）", "只用營收加速（RMA，觀察）": "只用營收加速 分五天調倉（觀察）",
+             "只用營收加速＋ADX 出場（觀察）": "完整候選：營收加速＋ADX 出場＋分五天（觀察）"}
 
     # 1. 本週已發布計畫，逐檔套用係數的近似權重
     sig = json.load(open("output/latest_signals.json", encoding="utf-8"))
@@ -339,8 +341,8 @@ def main():
         r["weight"] = round(r["weight"], 5)
 
     # 2. 同引擎回測三個版本（週五調倉），取實盤區間報酬與最新模型持股
-    res, later = {}, {}
-    for name, (vctx, df) in variants.items():
+    def use(df):
+        """設定係數。每次回測前都要重設：營收倍數依日期快取，五份帳戶在長假同日調倉時候選不同，不可共用。"""
         E._LM = lambda c, w, wr=None: 1.0
         if df is None:
             E._AM = lambda c, w, dm=1.0: 1.0
@@ -353,15 +355,23 @@ def main():
         else:
             f = lookup(df)
             E._AM = lambda c, w, dm=1.0, f=f: f(c, w)
+
+    res, later = {}, {}
+    for name, (vctx, df) in variants.items():
+        use(df)
         r = SIM.run_reference(vctx, 5, "close", record=False)
         nav = r["nav"].set_index("date")["nav"] if "date" in r["nav"].columns else r["nav"]["nav"]
-        res[name] = dict(live=segment(nav, LIVE_START), fixed=segment(nav, FIXED), sr=segment(nav, SR_FIXED), rma=segment(nav, RMA_FIXED), adx=segment(nav, ADX_FIXED), cagr=r["cagr"], mdd=r["mdd"],
+        res[name] = dict(live=segment(nav, LIVE_START), fixed=segment(nav, FIXED), sr=segment(nav, SR_FIXED), rma=segment(nav, RMA_FIXED), adx=segment(nav, ADX_FIXED), cand=segment(nav, CAND_FIXED), cagr=r["cagr"], mdd=r["mdd"],
                          last=str(pd.Timestamp(nav.index[-1]).date()), holdings=holdings_of(r))
         if name in split:
-            runs = [SIM.run_reference(vctx, w, "close", record=False) if w != 5 else r for w in range(1, 6)]
+            runs = []
+            for w in range(1, 5):
+                use(df)
+                runs.append(SIM.run_reference(vctx, w, "close", record=False))
+            runs.append(r)
             five = split_five([x["nav"].set_index("date")["nav"] if "date" in x["nav"].columns else x["nav"]["nav"] for x in runs])
             full, held = five(), [holdings_of(x) for x in runs]
-            seg = {k: segment(five(d), d) for k, d in (("live", LIVE_START), ("fixed", FIXED), ("sr", SR_FIXED), ("rma", RMA_FIXED), ("adx", ADX_FIXED))}
+            seg = {k: segment(five(d), d) for k, d in (("live", LIVE_START), ("fixed", FIXED), ("sr", SR_FIXED), ("rma", RMA_FIXED), ("adx", ADX_FIXED), ("cand", CAND_FIXED))}
             hold = {c: sum(h.get(c, 0) for h in held) / 5 for h in held for c in h}
             later[split[name]] = dict(seg, cagr=float(full.iloc[-1] ** (365.25 / (full.index[-1] - full.index[0]).days) - 1),
                                       mdd=float((full / full.cummax() - 1).min()), last=str(pd.Timestamp(full.index[-1]).date()),
@@ -372,7 +382,7 @@ def main():
 
     snap = dict(rebalance_date=sig["rebalance_date"], strategy_version=sig["strategy_version"],
                 data_through=res["V6 原版"]["last"], holdings=rows,
-                model={n: dict(live=v["live"], fixed=v["fixed"], sr=v["sr"], rma=v["rma"], adx=v["adx"],
+                model={n: dict(live=v["live"], fixed=v["fixed"], sr=v["sr"], rma=v["rma"], adx=v["adx"], cand=v["cand"],
                                holdings={c: round(w, 5) for c, w in v["holdings"].items()}) for n, v in res.items()})
     old = [json.loads(l) for l in LOG.read_text(encoding="utf-8").splitlines()] if LOG.exists() else []
     old = [o for o in old if o["rebalance_date"] != snap["rebalance_date"]] + [snap]
@@ -398,11 +408,13 @@ def main():
              f"12-24 嚴格複驗過 4/5（樣本外 2009～2014 信心未達 95%），真正樣本外自 {ADX_FIXED} 起",
              f"- 分五天調倉（觀察）：資金等分五份，週一～週五各調一份，各份獨立；V6 與只用營收加速各一組，沒有可調參數。"
              f"由五個單日淨值合成，未重算小額資金的整股取整與最低手續費；真正樣本外自 {ADX_FIXED} 起",
+             f"- 完整候選（觀察，複審參考）：只用營收加速＋ADX 出場＋分五天，三項規則與上面各自相同、沒有新參數；"
+             f"三項都是看過 2009～2025 結果後挑出，真正樣本外自 {CAND_FIXED} 起；不改 2027-02-02 複審規則",
              "每週六排程自動更新（research_notes/shadow_revenue.py）。", "",
              f"## 同引擎比較（除分五天外皆週五調倉，資料至 {res['V6 原版']['last']}）", "",
-             f"| 版本 | 實盤起點 {LIVE_START} 起 | 參數固定 {FIXED} 起 | 主案固定 {SR_FIXED} 起 | 營收加速登記 {RMA_FIXED} 起 | ADX 出場／分五天登記 {ADX_FIXED} 起 | 2015 起年化 | MDD |", "|---|---|---|---|---|---|---|---|"]
+             f"| 版本 | 實盤起點 {LIVE_START} 起 | 參數固定 {FIXED} 起 | 主案固定 {SR_FIXED} 起 | 營收加速登記 {RMA_FIXED} 起 | ADX 出場／分五天登記 {ADX_FIXED} 起 | 完整候選登記 {CAND_FIXED} 起 | 2015 起年化 | MDD |", "|---|---|---|---|---|---|---|---|---|"]
     for n, v in res.items():
-        lines.append(f"| {n} | {pct(v['live'])} | {pct(v['fixed'])} | {pct(v['sr'])} | {pct(v['rma'])} | {pct(v['adx'])} | {v['cagr'] * 100:.2f}% | {v['mdd'] * 100:.2f}% |")
+        lines.append(f"| {n} | {pct(v['live'])} | {pct(v['fixed'])} | {pct(v['sr'])} | {pct(v['rma'])} | {pct(v['adx'])} | {pct(v['cand'])} | {v['cagr'] * 100:.2f}% | {v['mdd'] * 100:.2f}% |")
     lines += ["", f"## 本週已發布計畫（調倉日 {sig['rebalance_date']}）逐檔套用係數的近似權重", "",
               "| 代號 | 名次 | 正式權重 | 近 3 月營收年增 | 訊號天數 | K | 衰減 | 股利 D | 只加營收 | 衰減＋營收 | 衰減＋K×D | ADX 出場 |",
               "|---|---|---|---|---|---|---|---|---|---|---|---|"]
