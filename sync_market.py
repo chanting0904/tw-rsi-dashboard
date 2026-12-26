@@ -136,10 +136,17 @@ def refresh(root=ROOT, through=None, *, getter=fetch):
             ('parvalue:TWSE', 'https://www.twse.com.tw/exchangeReport/TWTB8U',
                 {'response': 'json', 'startDate': begin, 'endDate': end}, False),
         ]
+        # 官方按公告年度查詢。年初當年度幾乎沒有公告（近兩年都到 6 月初才滿 200 筆），
+        # 所以上半年連去年度一起查：去年度維持筆數檢查，當年度允許很少或明確查無。
+        this_year, first_half = int(through[:4]) - 1911, through[5:7] < '07'
+        minimums = {}
         for market in ['sii', 'otc']:
-            jobs.append(('ann:' + market, MOPS + 't108sb27', {'step': '1', 'firstin': 'true',
-                'off': '1', 'TYPEK': market, 'year': str(int(through[:4]) - 1911),
-                'month': '', 'b_date': '', 'e_date': '', 'type': '1'}, True))
+            for year in ([this_year - 1, this_year] if first_half else [this_year]):
+                identity = 'ann:' + market + ('' if year == this_year else f':{year}')
+                minimums[identity] = 0 if first_half and year == this_year else 200
+                jobs.append((identity, MOPS + 't108sb27', {'step': '1', 'firstin': 'true',
+                    'off': '1', 'TYPEK': market, 'year': str(year),
+                    'month': '', 'b_date': '', 'e_date': '', 'type': '1'}, True))
         with ThreadPoolExecutor(max_workers=4) as pool:
             actions = list(pool.map(lambda x: request(*x), jobs))
 
@@ -167,7 +174,7 @@ def refresh(root=ROOT, through=None, *, getter=fetch):
                 identity, source, _ = response
                 body = keep(response)
                 if identity.startswith('ann:'):
-                    for row in announcement_rows(body, through):
+                    for row in announcement_rows(body, through, minimum=minimums[identity]):
                         future = max(row.get('除息交易日') or '', row.get('除權交易日') or '')
                         if future <= cutoff:
                             continue

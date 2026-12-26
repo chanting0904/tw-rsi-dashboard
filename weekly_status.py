@@ -20,7 +20,8 @@ def write_status(state, *, stage='signal', attempt=1, max_attempts=3,
     release_day = (dt.date.fromisoformat(prev_trading_day_str(expected, holidays))
                    if expected else None)
     # Both runs describe the execution date, never the evening publication date.
-    if today not in (release_day, expected) or expected is None:
+    # 兩天之間的休市日也能補做（與 check_and_run.py 相同範圍）。
+    if expected is None or not release_day <= today <= expected:
         return None
     result = {'state': state, 'rebalance_date': expected.isoformat(),
               'updated_at': now.isoformat(), 'stage': stage,

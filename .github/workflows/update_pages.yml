@@ -139,6 +139,7 @@ jobs:
           && steps.recovery.outputs.mode != 'daily'
         env:
           FORCE_FULL: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
+          REQUIRE_PLAN: ${{ steps.recovery.outputs.mode == 'full' && '1' || '0' }}
         run: |
           python retry_runner.py --weekly -- python check_and_run.py
       - name: 重建 Web（push 觸發，讀既有 canonical）

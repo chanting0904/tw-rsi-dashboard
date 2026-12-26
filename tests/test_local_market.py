@@ -14,7 +14,7 @@ import pandas as pd
 
 from sync_market import financial_effective_date, latest_quarter
 from v5_engine.market_store import MarketStore, overlay
-from v5_engine.official_sources import date_string, quarter_roe, quote_rows
+from v5_engine.official_sources import announcement_rows, date_string, quarter_roe, quote_rows
 
 
 class OfficialInputTests(unittest.TestCase):
@@ -331,6 +331,100 @@ class DelayedScheduleTests(unittest.TestCase):
             # 今日完整行情已入庫後，再跑一次遇到半套回覆時不可把紀錄倒退到前一日。
             with self.assertRaisesRegex(ValueError, '僅有單一市場行情'):
                 sync_market.refresh(getter=getter)
+
+
+def announcement_page(count, *, year=2026):
+    rows = ''.join(f'<tr><td>{1101 + i}</td><td>{year - 1911}/01/02</td><td>{year - 1911}/01/20</td><td></td><td></td><td></td></tr>'
+                   for i in range(count))
+    return ('<title>公司股利分派公告資料彙總表</title><table><tr><th>公司代號</th><th>公告日期</th><th>除息交易日</th><th>除權交易日</th>'
+            '<th>現金股利發放日</th><th>權利分派基準日</th></tr>' + rows + '</table>').encode()
+
+
+NO_ANNOUNCEMENTS = '<title>公司股利分派公告資料彙總表</title><center>查無符合條件之資料</center>'.encode()
+
+
+class AnnouncementYearRolloverTests(unittest.TestCase):
+    def test_new_year_may_be_empty_only_with_an_explicit_official_answer(self):
+        self.assertEqual(announcement_rows(NO_ANNOUNCEMENTS, '2027-01-04', minimum=0), [])
+        self.assertEqual(len(announcement_rows(announcement_page(3, year=2027), '2027-01-04', minimum=0)), 3)
+        blocked = '<html>查無符合條件之資料</html>'.encode()
+        for body in (blocked, b'<html>THE PAGE CANNOT BE ACCESSED</html>', b'<table><tr><th>x</th></tr><tr><td>1</td></tr></table>'):
+            with self.assertRaises((ValueError, ImportError)):
+                announcement_rows(body, '2027-01-04', minimum=0)
+
+    def test_regular_year_still_requires_enough_rows(self):
+        self.assertEqual(len(announcement_rows(announcement_page(200), '2026-12-31')), 200)
+        with self.assertRaisesRegex(ValueError, '筆數不足'):
+            announcement_rows(announcement_page(199), '2026-12-31')
+        with self.assertRaises((ValueError, ImportError)):
+            announcement_rows(NO_ANNOUNCEMENTS, '2026-12-31')
+
+    def refresh(self, day, pages):
+        import sync_market
+        saved, stored = {}, []
+
+        class Store:
+            baseline_day = '2026-10-20'
+            def __init__(self, root):
+                self.db = sqlite3.connect(':memory:', check_same_thread=False)
+                self.db.execute('CREATE TABLE bars(day,code,o,h,l,c,v,src)')
+                self.db.execute('CREATE TABLE receipts(day,body)')
+                self.db.execute('CREATE TABLE documents(identity,body)')
+                self.db.execute('CREATE TABLE announcements(identity PRIMARY KEY,body,source)')
+                self.db.executemany('INSERT INTO bars VALUES(?,?,?,?,?,?,?,?)',
+                    [(day, str(1000 + i), 10, 10, 10, 10, 1, 't') for i in range(1000)])
+            def save_document(self, identity, checked_at, source, body):
+                saved[identity] = body
+            def close(self):
+                pass
+
+        class Clock(dt.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return dt.datetime.fromisoformat(day + 'T21:00:00').replace(tzinfo=tz)
+
+        def getter(url, params, post=False):
+            if 't108sb27' in url:
+                return pages[params['year']]
+            return '{"stat": "OK", "tables": []}'.encode()
+
+        class Done(Exception):
+            pass
+
+        def stop(store, *_):
+            stored.extend(json.loads(r[0]) for r in store.db.execute('SELECT body FROM announcements'))
+            raise Done
+
+        with patch.object(sync_market, 'MarketStore', Store), patch.object(sync_market.dt, 'datetime', Clock), \
+                patch.object(sync_market, 'is_trading', lambda d, h=None: d.weekday() < 5), \
+                patch.object(sync_market, 'quote_rows', lambda document, market, date: [(date, '2330', 10, 10, 10, 10, 1)]), \
+                patch.object(sync_market, 'save_references', lambda *_: None), \
+                patch.object(sync_market, 'forget_upcoming_reductions', lambda *_: None), \
+                patch.object(sync_market, 'apply_manual_actions', stop):
+            try:
+                sync_market.refresh(through=day, getter=getter)
+            except Done:
+                return saved, stored
+        self.fail('should have reached the end of the announcement step')
+
+    def test_january_queries_both_years_and_does_not_stop(self):
+        # 2027-01-04 收盤後當年度尚無公告，舊寫法會讓整個更新中止。
+        saved, stored = self.refresh('2027-01-04', {'115': announcement_page(200), '116': NO_ANNOUNCEMENTS})
+        self.assertLessEqual({'ann:sii', 'ann:sii:115', 'ann:otc', 'ann:otc:115'}, set(saved))
+        self.assertEqual(saved['ann:sii'], NO_ANNOUNCEMENTS)
+        saved, stored = self.refresh('2027-02-01', {'115': announcement_page(200), '116': announcement_page(3, year=2027)})
+        self.assertEqual({r['除息交易日'] for r in stored}, {'2027-01-20'})
+        self.assertEqual(len(stored), 3)
+
+    def test_january_still_stops_when_a_source_is_incomplete(self):
+        with self.assertRaisesRegex(ValueError, '筆數不足'):
+            self.refresh('2027-01-04', {'115': announcement_page(150), '116': NO_ANNOUNCEMENTS})
+        with self.assertRaises((ValueError, ImportError)):
+            self.refresh('2027-01-04', {'115': announcement_page(200), '116': b'<html>blocked</html>'})
+
+    def test_second_half_only_needs_the_current_year(self):
+        saved, _ = self.refresh('2026-12-30', {'115': announcement_page(200)})
+        self.assertEqual({k for k in saved if k.startswith('ann:')}, {'ann:sii', 'ann:otc'})
 
 
 if __name__ == '__main__':

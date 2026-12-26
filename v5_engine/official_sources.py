@@ -138,11 +138,16 @@ def quarter_roe(current_income, previous_income, current_equity, previous_equity
     return profit / average * 100 if average != 0 else None
 
 
-def announcement_rows(body, cutoff):
-    result = []
-    for frame in pd.read_html(StringIO(body.decode('utf-8')), displayed_only=False):
+def announcement_rows(body, cutoff, *, minimum=200):
+    """minimum=0 只給上半年的當年度公告用：年初可能一筆都沒有，但必須是官方明確回覆「查無」或看得懂的表格。"""
+    text = body.decode('utf-8')
+    if minimum == 0 and '公司股利分派公告' in text and '查無符合條件之資料' in text and '<table' not in text.lower():
+        return []
+    result, recognized = [], False
+    for frame in pd.read_html(StringIO(text), displayed_only=False):
         if '公司代號' not in str(frame.columns) or '除息交易日' not in str(frame.columns):
             continue
+        recognized = True
         frame.columns = [str(c[-1] if isinstance(c, tuple) else c) for c in frame.columns]
         for row in frame.to_dict('records'):
             code = str(row.get('公司代號')).removesuffix('.0')
@@ -156,6 +161,6 @@ def announcement_rows(body, cutoff):
                 clean[key] = date_string(row.get(key))
             clean['symbol'] = code
             result.append(clean)
-    if len(result) < 200:
+    if not recognized or len(result) < minimum:
         raise ValueError('官方除權息公告筆數不足')
     return result

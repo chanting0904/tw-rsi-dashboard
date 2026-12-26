@@ -20,6 +20,13 @@ def trading(d):
     return d.weekday() < 5 and d.strftime("%Y-%m-%d") not in HOLS
 
 
+def require_plan():
+    """核對程式已判定要補跑計畫卻被略過時，必須以失敗結束並告警，不能顯示成功。"""
+    if os.environ.get("REQUIRE_PLAN") == "1":
+        print("[error] 應補做本次調倉計畫，但日期判斷略過了")
+        sys.exit(4)
+
+
 def main():
     now = datetime.datetime.now(ZoneInfo("Asia/Taipei"))
     today = now.date()
@@ -27,9 +34,11 @@ def main():
     execution_day = plan_execution_day(today, HOLS, now=now)
     if execution_day is None:
         print("[skip] 本週完全休市，不建立調倉計畫")
+        require_plan()
         return
     basis_day = datetime.date.fromisoformat(prev_trading_day_str(execution_day, HOLS))
-    if FORCE or today in (basis_day, execution_day):
+    # 兩天之間只會是休市日（例如 2027-01-30～31 補做 02-01 的計畫），也要能補跑。
+    if FORCE or basis_day <= today <= execution_day:
         print(f"[full] {today} 產生 {execution_day} 調倉計畫，資料基準 {basis_day}")
         # [V5] GitHub Actions 唯一來源：先由正式引擎產生 canonical（選股邏輯/參數不變）。
         #      validation 失敗 → v5_canonical 自身 exit(1)，這裡接住並中止、不發布。
@@ -69,6 +78,7 @@ def main():
         sys.exit(r.returncode)
     else:
         print(f"[skip] {today} 非本週訊號日或最後交易日（{today.strftime('%A')}），本日不選股")
+        require_plan()
 
 
 if __name__ == "__main__":

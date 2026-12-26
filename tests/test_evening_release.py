@@ -158,6 +158,48 @@ class EveningReleaseTests(unittest.TestCase):
                     check_and_run.main()
         self.assertEqual(seen, [True])
 
+    LUNAR = {'2027-02-02', '2027-02-03', '2027-02-04', '2027-02-05'}
+
+    def weekly_run(self, day, *, require='0'):
+        class Clock(dt.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(day.year, day.month, day.day, 2, 0, tzinfo=tz)
+
+        with tempfile.TemporaryDirectory() as folder, \
+             patch.object(check_and_run, 'ROOT', folder), \
+             patch.object(check_and_run, 'HOLS', self.LUNAR), \
+             patch.object(check_and_run, 'FORCE', False), \
+             patch.dict('os.environ', {'REQUIRE_PLAN': require}), \
+             patch.object(check_and_run.datetime, 'datetime', Clock), \
+             patch.object(check_and_run.subprocess, 'run', return_value=SimpleNamespace(returncode=0)) as run, \
+             patch('publish_gate.evaluate', return_value={'ok': True, 'rebalance_date': '', 'canonical_hash': 'fixture'}), \
+             patch('weekly_status.write_status'):
+            try:
+                check_and_run.main()
+                code = None
+            except SystemExit as end:
+                code = end.code
+            return code, (run.call_args_list[0].args[0][-1] if run.call_args_list else None)
+
+    def test_weekend_can_recover_the_monday_only_week(self):
+        # 週五晚上沒發布成功時，1/30（六）、1/31（日）都要能補做 2/1（一）的計畫，不可空跑後顯示成功。
+        for day in (dt.date(2027, 1, 30), dt.date(2027, 1, 31), dt.date(2027, 2, 1)):
+            self.assertEqual(self.weekly_run(day, require='1'), (0, '2027-02-01'))
+            with tempfile.TemporaryDirectory() as folder:
+                status = write_status('running', today=day, holidays=self.LUNAR, path=Path(folder) / 'status.json')
+                self.assertEqual(status['rebalance_date'], '2027-02-01')
+
+    def test_ordinary_saturday_is_still_skipped(self):
+        self.assertEqual(self.weekly_run(dt.date(2027, 1, 9)), (None, None))
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertIsNone(write_status('running', today=dt.date(2027, 1, 9), holidays=self.LUNAR, path=Path(folder) / 'status.json'))
+
+    def test_required_plan_that_is_skipped_fails_loudly(self):
+        self.assertEqual(self.weekly_run(dt.date(2027, 1, 9), require='1'), (4, None))
+        workflow = (Path(__file__).resolve().parents[1] / '.github/workflows/update_pages.yml').read_text(encoding='utf-8')
+        self.assertIn("REQUIRE_PLAN: ${{ steps.recovery.outputs.mode == 'full' && '1' || '0' }}", workflow)
+
 
 if __name__ == '__main__':
     unittest.main()
