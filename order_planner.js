@@ -38,8 +38,8 @@
     const units=raw/tick;
     return Math.max(.01,Number(((side==='BUY'?Math.floor(units+1e-8):Math.ceil(units-1e-8))*tick).toFixed(2)));
   }
-  // 建議掛單限價：基準收盤價買進＋1%／賣出－1%（研究：買進每多 0.5% 滑價，年化約少 10 點）。
-  // ±10% 壓力價只用來預留資金，不是建議掛單價。
+  // 建議掛單限價：前一個交易日收盤價買進＋1%／賣出－1%，僅供想限制價格的人參考。
+  // 前一天預約盤後零股時用 ±10%：單一價格集合競價，掛漲停只是上限；用 ±1% 預約約三分之一掛不到（隔天漲跌超過 1%）。
   const SUGGESTED_LIMIT_PCT=.01;
   const suggestedPrice=(reference, side, date=taipeiDate())=>bandPrice(reference, side, date, SUGGESTED_LIMIT_PCT);
   function planOrders({targets,holdings,quotes={},cash=null,capital=null,prices={},stress=true,tradeDate=taipeiDate(),commissionRate=.000399,minimum=1,saleTax=.003}) {

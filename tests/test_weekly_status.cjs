@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {taipeiDate, weeklyReadiness} = require('../weekly_status.js');
+const {taipeiDate, weeklyReadiness, weeklyCapitalReady} = require('../weekly_status.js');
 const data = {calendar_years: ['2026'], holidays: ['2026-10-09'],
   rebal_date: '2026-10-16', sig_date: '2026-10-15', price_basis_date: '2026-10-15',
   signal_mode: 'PRE_CLOSE_PLAN', sig_validated: true};
@@ -16,6 +16,26 @@ test('unscheduled closure before the rebalance day moves the basis, not the reba
   const result = weeklyReadiness({...typhoon, closures: ['2026-10-15']}, '2026-10-16');
   assert.equal(result.state, 'ready');
   assert.equal(result.expected, '2026-10-16');
+});
+test('closure on the rebalance day keeps the same plan for the next session', () => {
+  // 2026-10-23（五）颱風臨時休市，10-26 補假，實際執行日是 10-27（二）。
+  const plan = {calendar_years: ['2026'], holidays: ['2026-10-09', '2026-10-26'], closures: ['2026-10-23'],
+    rebal_date: '2026-10-23', sig_date: '2026-10-22', price_basis_date: '2026-10-22', signal_mode: 'PRE_CLOSE_PLAN', sig_validated: true};
+  const status = {rebalance_date: '2026-10-23', state: 'ready'};
+  for (const day of ['2026-10-23', '2026-10-24', '2026-10-26', '2026-10-27']) {
+    const result = weeklyReadiness(plan, day, status);
+    assert.equal(result.state, 'ready', day);
+    assert.equal(result.execution, '2026-10-27');
+    assert.match(result.detail, /已失效.*2026-10-27/);
+    assert.equal(weeklyCapitalReady(plan, day, status), true);
+  }
+  assert.equal(weeklyReadiness(plan, '2026-10-28', status).state, 'waiting');
+  assert.equal(weeklyReadiness({...plan, sig_validated: false}, '2026-10-27', status).state, 'waiting');
+  assert.equal(weeklyReadiness({...plan, closures: []}, '2026-10-27', status).state, 'waiting');
+  assert.equal(weeklyReadiness(plan, '2026-10-23', {rebalance_date: '2026-10-23', state: 'failed'}).state, 'failed');
+  // 下一份計畫已發布時以新計畫為準。
+  const next = {...plan, rebal_date: '2026-10-30', sig_date: '2026-10-29', price_basis_date: '2026-10-29'};
+  assert.equal(weeklyReadiness(next, '2026-10-29', status).title, '本週計畫已完成');
 });
 test('wrong price basis is never ready', () => assert.equal(weeklyReadiness({...data, price_basis_date: '2026-10-14'}, '2026-10-16').state, 'waiting'));
 test('current failure takes precedence over matching date', () => assert.equal(weeklyReadiness(data, '2026-10-16', {rebalance_date:'2026-10-16', state:'failed'}).state, 'failed'));
