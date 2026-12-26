@@ -124,6 +124,20 @@ def dividend_growth_daily(index, columns):
     return m.shift(1).fillna(1.0)
 
 
+def revenue_status(day):
+    """營收庫到 day 為止該有的月份不完整就中止（保留舊報告並告警），避免用舊營收卻看起來是新的。"""
+    import monthly_revenue
+    day = pd.Timestamp(day).date()
+    con = sqlite3.connect(DB)
+    try:
+        monthly_revenue.check(con, day)
+        ym, n = con.execute("SELECT ym, COUNT(*) FROM revenue WHERE available <= ? GROUP BY ym ORDER BY ym DESC LIMIT 1", (day.isoformat(),)).fetchone()
+        last = con.execute("SELECT MAX(available) FROM revenue WHERE available <= ?", (day.isoformat(),)).fetchone()[0]
+    finally:
+        con.close()
+    return dict(month=ym, rows=n, available=last)
+
+
 def revenue_factors_daily(index, columns):
     """STREAK（單月營收年增連續月數，截 ±24）與 RMA3_6；available 對齊到當日或之後首個交易日，
     最多沿用 70 個交易日，再 shift(1)（與 12-12 研究定義相同）。"""
@@ -330,6 +344,7 @@ def main():
     import v5_engine.market as M
     from v5_engine.config import StrategyConfig
     ctx = M.load_market(StrategyConfig(), ".")
+    revenue = revenue_status(ctx.close.index[-1])
     ctx7, weak = load_adx_market(M, StrategyConfig())
     y = yoy3_daily(ctx.close.index, ctx.close.columns)
     age = signal_age(ctx.targetA)
@@ -406,7 +421,7 @@ def main():
     E._LM = lambda c, w, wr=None: 1.0
 
     snap = dict(rebalance_date=sig["rebalance_date"], strategy_version=sig["strategy_version"],
-                data_through=res["V6 原版"]["last"], holdings=rows,
+                data_through=res["V6 原版"]["last"], revenue=revenue, holdings=rows,
                 model={n: dict(live=v["live"], fixed=v["fixed"], sr=v["sr"], rma=v["rma"], adx=v["adx"], cand=v["cand"],
                                holdings={c: round(w, 5) for c, w in v["holdings"].items()}) for n, v in res.items()})
     old = [json.loads(l) for l in LOG.read_text(encoding="utf-8").splitlines()] if LOG.exists() else []
@@ -443,13 +458,16 @@ def main():
     for n, v in res.items():
         lines.append(f"| {n} | {pct(v['live'])} | {pct(v['fixed'])} | {pct(v['sr'])} | {pct(v['rma'])} | {pct(v['adx'])} | {pct(v['cand'])} | {v['cagr'] * 100:.2f}% | {v['mdd'] * 100:.2f}% |")
     base = res["V6 分五天調倉（觀察）"]["live"]
-    lines += ["", f"## 2027-02-02 複審對照（自 {LIVE_START} 起，資料至 {res['V6 原版']['last']}）", "",
+    lines += ["", f"## 2027-02-02 複審對照（自 {LIVE_START} 起，資料至 {res['V6 原版']['last']}；月營收最新 {revenue['month']} 月份 {revenue['rows']} 筆、最近一次可用日 {revenue['available']}）", "",
               "依使用者規則：五個換股日的累計報酬平均，仍輸 V6 就不換；贏了也要通過既有複審條件。週五版並列參考。", "",
               "| 版本 | 五日平均 | 減 V6 | 只看週五 | 減 V6 |", "|---|---|---|---|---|"]
     for n in ("V6 原版", "V7 64（SRc＋衰減 S45，複審主案）", "只用營收加速（RMA，觀察）"):
         five_, fri = res[split[n]]["live"], res[n]["live"]
         gap = lambda v, z: "—" if n == "V6 原版" else f"{(v - z) * 100:+.2f} 點"
         lines.append(f"| {n} | {pct(five_)} | {gap(five_, base)} | {pct(fri)} | {gap(fri, res['V6 原版']['live'])} |")
+    lines += ["", "- 三列用同一個回測引擎，可互相比較；網頁的正式績效用另一套計算（逐週計畫器），V6 數字會略有不同，不要拿網頁的 V6 來比這張表。",
+              "- 週一～週四遇休市，改到該週最後交易日；本期只有週一那份遇到（9/28 改 10/2、10/26 改 10/30）。",
+              "- 12-26 獨立重算到 12/18：換引擎、換休市順延方式，「只用營收加速」對 V6 的差距會變動約 0.5 點；差距在 1 點以內時，不要當成確定的輸贏。V7 64 落後的方向不受影響。"]
     lines += ["", f"## 本週已發布計畫（調倉日 {sig['rebalance_date']}）逐檔套用係數的近似權重", "",
               "| 代號 | 名次 | 正式權重 | 近 3 月營收年增 | 訊號天數 | K | 衰減 | 股利 D | 只加營收 | 衰減＋營收 | 衰減＋K×D | ADX 出場 |",
               "|---|---|---|---|---|---|---|---|---|---|---|---|"]

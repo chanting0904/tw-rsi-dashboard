@@ -25,6 +25,23 @@ ALARM, WATCH, DAYS = -1.92, -0.08, 80
 LINES = {'強勢': (-3.41, 0.20), '弱勢出場': (-1.76, 0.86)}   # 警報、注意
 
 
+def check_data(start, end=None):
+    """行情沒到結束日、營收過期或某天缺一個市場時直接中止，不給看似正常的結論。"""
+    import shadow_revenue as SH
+    from v5_engine.market_store import MarketStore
+    close = pd.DataFrame(MarketStore('.').get('price:收盤價'))
+    count = close[[c for c in close if len(str(c)) == 4 and str(c)[0] != '0']].notna().sum(axis=1)   # 只數普通股：2026-10-27 起不再存 ETF
+    count.index = pd.to_datetime(count.index)
+    count, last = count[count > 0], count[count > 0].index[-1]
+    if end and last < pd.Timestamp(end):
+        raise SystemExit(f'本機行情只到 {last.date()}，還沒到 {end}；請先執行 python db_release.py download')
+    short = count[count < count.shift(1) * .9]
+    short = short[(short.index >= pd.Timestamp(start)) & (short.index <= pd.Timestamp(end or last))]
+    if len(short):
+        raise SystemExit('單日股票數比前一日少一成以上，可能缺一個市場：' + '、'.join(str(d.date()) for d in short.index))
+    print('月營收', SH.revenue_status(min(last, pd.Timestamp(end or last))))
+
+
 def spread(start, end=None):
     """回傳每日強弱差（百分點），索引為報酬實現日。"""
     import shadow_revenue as SH
@@ -92,6 +109,7 @@ def momentum_spreads(start, end=None):
 
 
 def main(start, end=None):
+    check_data(start, end)
     show('營收加速', spread(start, end), ALARM, WATCH)
     for name, s in momentum_spreads(start, end).items():
         show(name, s.dropna(), *LINES[name])
