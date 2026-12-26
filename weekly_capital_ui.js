@@ -45,7 +45,8 @@
     if(body.p!==null)record.pendingHoldings=body.p;
     return record;
   }
-  root.initWeeklyCapital=function({data,money,isReady=()=>true,onChange=()=>{},getActual=()=>null,today=()=>new Date(Date.now()+8*3600e3).toISOString().slice(0,10)}){
+  root.initWeeklyCapital=function({data,money,isReady=()=>true,onChange=()=>{},getActual=()=>null,today=()=>new Date(Date.now()+8*3600e3).toISOString().slice(0,10),
+    clock=()=>new Date(Date.now()+8*3600e3).toISOString().slice(11,16)}){
     const $=id=>document.getElementById(id),key='v4_weekly_capital_snapshots_v1';
     let plan=null,record=null,saved={};
     const addback=data.capital_addback||[],resumed=()=>addback.some(x=>x.resume_date<=today());
@@ -152,20 +153,26 @@
           const held=root.weeklyCapitalPlan({previous,current,previousCapital,capital:broker,quotes:signalQuotes(current),snapshot,adjustmentReference,actualHoldings});
           added=root.capitalAddback({broker,items:addback,rows:held.rows,rebalanceDate:current.rebalance_date});capital=added.total;
         }
-        const result=root.weeklyCapitalPlan({previous,current,previousCapital,capital,quotes:data.order_quotes||{},snapshot,adjustmentReference,actualHoldings});
+        const original=actualHoldings?originalPlan(current,capital,broker,!!added):null;
+        if(!original)checkUnits(current,actualHoldings,snapshot);
+        const remainder=original&&{holdings:original.holdings,before:original.before,keep:addback.filter(x=>x.resume_date>current.rebalance_date).map(x=>x.code)};
+        const result=root.weeklyCapitalPlan({previous,current,previousCapital,capital,quotes:data.order_quotes||{},snapshot,adjustmentReference,actualHoldings,remainder});
         if(!result.withinBudget)throw Error('受限持股或費用使配置超出本週資金／95%上限，已停止產生可執行清單。');
-        const anchor=root.weeklyCapitalPlan({previous,current,previousCapital,capital,quotes:signalQuotes(current),snapshot,adjustmentReference,actualHoldings});
+        const anchor=root.weeklyCapitalPlan({previous,current,previousCapital,capital,quotes:signalQuotes(current),snapshot,adjustmentReference,actualHoldings,remainder});
         if(!anchor.withinBudget)throw Error('訊號基準配置超出資金／95%上限，暫不產生可承接的清單。');
         // Show the signal-basis plan: the list on screen is exactly what next week carries.
         plan=anchor;
         const rows=[...plan.rows].filter(r=>r.current||r.target).sort(byRank);
         renderGroupedRows(rows);
         renderOverview(plan,rows);const note=remainderNote(current,capital,broker,!!added);
-        if(plan.source==='actual')$('weekly-capital-basis').textContent='本週 '+plan.date+'；✅ 原有股數用你輸入的實際持股。'+(outside.length?'⚠ '+outside.join('、')+' 不在本週策略資料，清單沒有列入，請看下方核對表。':'');
+        if(plan.source==='actual')$('weekly-capital-basis').textContent='本週 '+plan.date+'；'+(remainder?'✅ 補單：照你用 '+money(capital)+' 下單的那份，只列還沒成交的股數。':'✅ 原有股數用你輸入的實際持股。')+(outside.length?'⚠ '+outside.join('、')+' 不在本週策略資料，清單沒有列入，請看下方核對表。':'');
         else $('weekly-capital-basis').textContent=(actual?.stale&&!(plan.source==='saved'&&snapshot?.actual)?'⚠ 下方留有之前輸入的持股，但本週還沒確認，所以沒有採用；請核對後按「用實際持股計算」。':'')+'上週基準 '+plan.previousDate+' → 本週 '+plan.date+'；'+(plan.source==='saved'?(carried.choices.length>1?'✅ 原有股數接續這台瀏覽器上週用 '+money(snapshot.capital)+' 算出的股數。':'✅ 原有股數接續上週。')+'上週有未成交的，請在下方更新實際持股。':'⚠ 注意：這台瀏覽器找不到上週用 '+money(plan.previousCapital)+' 算出的清單'+(savedWeek.length?'（上週資料已更新）':'')+'，原有股數是推算的，可能差幾股。請匯入上週的備份碼，或在下方輸入實際持股。');
+        // 減資由上面的勾選框加回；其他停牌（例如拆股）沒有官方換股資料可先算，只提醒。
+        const halted=rows.filter(r=>r.current&&!addback.some(x=>x.code===r.code)&&!['TRADABLE','OUTSIDE_TARGET',undefined].includes((current.actions||[]).find(a=>String(a.stock_code)===r.code)?.trading_status));
+        if(halted.length)$('weekly-capital-basis').textContent+='⚠ '+halted.map(r=>r.name).join('、')+' 目前不能交易：App 的總資產如果沒有包含，請自己加上再計算。';
         $('weekly-capital-error').textContent='';$('weekly-capital-results').hidden=false;
         if(addback.length)$('addback-note').textContent=added?.rows.length?'本週總資金 ＝ 你填的 '+money(broker)+added.rows.map(r=>' ＋ '+r.name+' '+r.after+' 股 × '+r.reference+' 元（'+money(r.stock)+'）'+(r.refund?' ＋ 待退股款 '+money(r.refund):'')).join('')+' ＝ '+money(capital):added?'你的持股沒有這檔，沒有加任何金額。':'沒有加回，直接使用你填的 '+money(broker)+'。';
-        record={...anchor.snapshot,...(addback.length?{input_capital:broker,addback:!!added}:{}),...(plan.source==='actual'||(plan.source==='saved'&&snapshot?.actual)?{actual:true}:{}),...(plan.source==='actual'?{typed:true}:{}),previous_capital:previousInput||null,calculated_on:today(),price_policy:pricePolicy,signal_basis:snapshotBasis(current)};
+        record={...anchor.snapshot,...(addback.length?{input_capital:broker,addback:!!added}:{}),...(plan.source==='actual'||(plan.source==='saved'&&snapshot?.actual)?{actual:true}:{}),...(plan.source==='actual'?{typed:true}:{}),previous_capital:previousInput||null,calculated_on:today(),price_policy:pricePolicy,signal_basis:snapshotBasis(current),source:remainder?original.source:plan.source};
         if(plan.source==='saved'&&carried.chosen&&carried.named)confirmCarried(previous.rebalance_date,carried.named);
         const stored=store(record);record.ordered=stored==='saved'&&!!savedEntries(record.rebalance_date).find(x=>x.capital===record.capital)?.ordered;
         if(!stored)$('weekly-capital-error').textContent='本次計算有效，但瀏覽器無法儲存股數；請按「存到 Telegram」或「複製備份碼」保存，下週貼回。';
@@ -185,6 +192,24 @@
       if(!planned.length)return '⚠ 本週總資金要填 '+current.price_basis_date+' 收盤時的總資產。填成現在的總資產，會多出不需要的買賣。';
       if(!same)return '⚠ 本週清單之前是用 '+planned.map(x=>money(x.capital)).join('、')+' 算的，這次是 '+money(capital)+'。如果只是要補未成交的部分，請填回實際下單的那個金額；改填現在的總資產會多出不需要的買賣。真的要改照這份下單，請按「我照這份下單」。';
       return ordered.length||carriedChoices(planned,NaN).choices.length===1?'':'⚠ 這週用過 '+planned.map(x=>money(x.capital)).join('、')+' 試算，補單請用實際下單的那個金額，並按「我照這份下單」。';
+    }
+    // 盤後零股 14:30 撮合後填的持股是成交結果：目標沿用當時下單的那份，不重算整份計畫。
+    // 找不到、金額不同，或當時的原有股數是推算的，仍照填入的持股重算。
+    function originalPlan(current,capital,broker,added){
+      if(today()<current.rebalance_date||(today()===current.rebalance_date&&clock()<'14:30'))return null;
+      const known=new Set((current.actions||[]).map(a=>String(a.stock_code))),list=recorded(current.rebalance_date),ordered=list.filter(x=>x.ordered);
+      const planned=(ordered.length?ordered:list.filter(x=>x.calculated_on&&x.calculated_on<=current.rebalance_date&&(x.actual||x.source==='saved')))
+        .filter(x=>x.holdings.every(h=>known.has(String(h.code)))&&(x.capital===capital||(x.input_capital===broker&&!!x.addback===added)));
+      return planned.length===1?planned[0]:null;
+    }
+    // 停牌換股前後，同一檔有兩種股數；填成另一種會算出錯的買賣，先停下來問。
+    function checkUnits(current,holdings,snapshot){
+      for(const item of holdings?addback:[]){
+        const old=snapshot?.holdings.find(h=>String(h.code)===item.code)?.shares,typed=holdings.find(h=>h.code===item.code)?.shares;
+        if(!old||!typed)continue;
+        const converted=Math.floor(old*item.ratio+1e-8),after=item.resume_date<=current.rebalance_date;
+        if(converted!==old&&typed===(after?old:converted))throw Error(item.name+' '+item.resume_date+' 恢復買賣，這份清單用換股'+(after?'後':'前')+'的股數計算；請把 '+typed+' 股改成 '+(after?converted:old)+' 股再算一次。');
+      }
     }
     function trialNote(current){
       const {choices,entry}=distinct(current.rebalance_date);
@@ -256,7 +281,7 @@
     });
     $('addback').hidden=!addback.length;
     if(addback.length)$('addback-label').textContent='自動加回停牌中的 '+addback.map(x=>x.name).join('、')+'（上面直接填 App 顯示的總資產）';
-    if(addback.length)$('addback-help').textContent=addback.map(x=>x.name+' '+x.resume_date+' 恢復買賣').join('、')+'。App 的總資產已經包含這檔時請取消勾選，以免重複計算；恢復買賣當天起重新填總資產，會自動取消勾選。';
+    if(addback.length)$('addback-help').textContent=addback.map(x=>x.name+' '+x.resume_date+' 恢復買賣').join('、')+'。填持股時：'+addback.map(x=>x.name+'填換股'+(x.resume_date<=data.capital_signal?.rebalance_date?'後':'前')+'股數').join('、')+'。App 的總資產已經包含這檔時請取消勾選，以免重複計算；恢復買賣當天起重新填總資產，會自動取消勾選。';
     prefill();
     return {validateFreshness:()=>{if(plan&&!isReady()){invalidate();$('weekly-capital-error').textContent='本週訊號狀態已改變，舊清單已隱藏；請等待確認後重新計算。';}},recalculate:()=>{if($('cap').value)calculate();},getCapital:()=>plan?plan.capital:null,getTargets:()=>plan?plan.rows.map(r=>({code:r.code,name:r.name,quantity:r.target})):null};
   };

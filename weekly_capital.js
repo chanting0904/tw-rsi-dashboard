@@ -2,7 +2,7 @@
 (function(root){
   'use strict';
   const validCapital=n=>Number.isFinite(n)&&n>=10000&&n<=1e12;
-  function weeklyCapitalPlan({previous,current,previousCapital,capital,quotes={},snapshot=null,reservedAssets=null,simulation=false,adjustmentsApplied=false,adjustmentReference=null,actualHoldings=null}){
+  function weeklyCapitalPlan({previous,current,previousCapital,capital,quotes={},snapshot=null,reservedAssets=null,simulation=false,adjustmentsApplied=false,adjustmentReference=null,actualHoldings=null,remainder=null}){
     if(!(simulation?Number.isFinite(previousCapital)&&previousCapital>0&&previousCapital<=1e12:validCapital(previousCapital))||!(simulation?Number.isFinite(capital)&&capital>0&&capital<=1e12:validCapital(capital)))throw Error('上週及本週總資金都須為10,000元至1兆元。');
     if(!previous||!current||previous.rebalance_date>=current.rebalance_date)throw Error('缺少有效的上週模型資料，暫不產生下單清單。');
     if(reservedAssets===null)reservedAssets=Number(current.receivables||0)*capital/Number(current.capital_basis||current.portfolio_value||capital);
@@ -107,8 +107,19 @@
       const nav=capital-fees;return {invested,fees,nav,cash:nav-invested-reservedAssets,reservedAssets,exposure:nav>0?invested/nav:Infinity};
     };
     const fits=()=>{const t=totals();return t.nav>0&&t.cash>=-1e-7&&t.exposure<=.95+1e-12;};
+    // 補單：目標固定用原計畫，只列還沒成交的差額；原計畫沒有動作的股票一律不動，也不會反向買賣。
+    if(remainder){
+      const goal=Object.fromEntries(remainder.holdings.map(h=>[h.code,h.shares])),first=remainder.before?Object.fromEntries(remainder.before.map(h=>[h.code,h.shares])):null;
+      for(const r of rows){
+        const planned=goal[r.code]||0,start=first?first[r.code]||0:null;
+        r.target=start===null?planned:planned>start?Math.max(r.current,planned):planned<start?Math.min(r.current,planned):r.current;
+        // 沒有動作的股票：存手上股數；調倉後才換股的仍存換股前股數，下週才不會重複換算。
+        r.carry=start!==null&&planned===start&&(remainder.keep||[]).includes(r.code)?planned:r.target;
+        r.reason=r.target===r.current?'續抱不動':'補足未成交';
+      }
+    }
     // Cancel excess new buys before selling retained holdings to meet the ceiling.
-    const trim=rows.filter(r=>r.target>0&&(r.sellable||r.target>r.current)).sort((a,b)=>(a.current===0?0:1)-(b.current===0?0:1)||(b.target*b.price-b.ideal)-(a.target*a.price-a.ideal)||a.code.localeCompare(b.code));
+    const trim=remainder?[]:rows.filter(r=>r.target>0&&(r.sellable||r.target>r.current)).sort((a,b)=>(a.current===0?0:1)-(b.current===0?0:1)||(b.target*b.price-b.ideal)-(a.target*a.price-a.ideal)||a.code.localeCompare(b.code));
     for(const r of trim){
       if(fits())break;
       const old=r.target,floor=r.sellable?0:r.current;r.target=floor;
@@ -117,7 +128,7 @@
       while(low<high){const mid=low+Math.ceil((high-low)/2);r.target=mid;if(fits())low=mid;else high=mid-1;}
       r.target=low;r.reason='總資金／95%上限調整';
     }
-    if(totals().exposure<.90-1e-12){
+    if(!remainder&&totals().exposure<.90-1e-12){
       // Fill new names first; touch held names only when the whole portfolio is below 90%.
       const add=rows.filter(r=>r.eligible&&r.buyable&&r.ideal>r.target*r.price).sort((a,b)=>(a.current===0?0:1)-(b.current===0?0:1)||(b.ideal-b.target*b.price)-(a.ideal-a.target*a.price)||a.code.localeCompare(b.code));
       for(const r of add){
@@ -142,7 +153,8 @@
     }).filter(x=>x.shares>0);
     const withinBudget=result.nav>0&&result.cash>=-1e-7&&result.exposure<=.95+1e-10;
     return {...result,rows,capital,previousCapital,source,previousDate:previous.rebalance_date,date:current.rebalance_date,withinBudget,bandReached:withinBudget&&result.exposure>=.90-1e-10,
-      snapshot:{schema:1,rebalance_date:current.rebalance_date,capital,pendingHoldings,holdings:rows.filter(r=>r.target>0).map(r=>({code:r.code,shares:r.target}))}};
+      snapshot:{schema:1,rebalance_date:current.rebalance_date,capital,pendingHoldings,holdings:rows.map(r=>({code:r.code,shares:r.carry??r.target})).filter(h=>h.shares>0),
+        before:remainder?remainder.before:rows.filter(r=>r.current>0).map(r=>({code:r.code,shares:r.current}))}};
   }
   // 減資停牌：券商總資產不含該檔，補回「減資後股數×恢復買賣參考價＋待退還股款」。
   // rows 是試算出的目前持股；恢復買賣日在本次調倉日之後者，rows 仍是減資前股數。
