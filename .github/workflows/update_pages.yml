@@ -137,6 +137,7 @@ jobs:
           || (github.event_name == 'workflow_dispatch' && github.event.inputs.mode == 'full'))
           && steps.recovery.outputs.mode != 'skip' && steps.recovery.outputs.mode != 'publish'
           && steps.recovery.outputs.mode != 'daily'
+        timeout-minutes: 30   # 官方網站連續逾時時算步驟失敗，後面的告警才會執行（工作整體逾時算取消，不會告警）
         env:
           FORCE_FULL: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
           REQUIRE_PLAN: ${{ steps.recovery.outputs.mode == 'full' && '1' || '0' }}

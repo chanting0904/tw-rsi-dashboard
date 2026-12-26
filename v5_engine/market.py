@@ -26,6 +26,12 @@ def backfill_reduction_reasons(reasons, path):
     return reasons.sort_index()
 
 
+def on_sessions(frame, sessions):
+    """把依公告日記錄的財報對到交易日。週六或休市日寫入的更正，下一個交易日起生效；
+    直接 reindex 到交易日會把那些日期整列丟掉，之後永遠沿用舊值。"""
+    return frame.reindex(frame.index.union(sessions)).ffill().reindex(sessions)
+
+
 def load_market(config, root, *, live_rebalance=None, data_root=None, token=None):
     from .market_store import MarketStore
     data = MarketStore(data_root or root)
@@ -67,14 +73,14 @@ def load_market(config, root, *, live_rebalance=None, data_root=None, token=None
     # ===== ROE 公告 deadline 對齊（無前視）=====
     roe_dl = roe_raw.deadline()
     roe_dl = roe_dl[[c for c in keep if c in roe_dl.columns]]
-    roe_daily = roe_dl.reindex(close.index).ffill().shift(1)
+    roe_daily = on_sessions(roe_dl, close.index).shift(1)
     roe_ok = roe_daily > 0    # 沒有 ROE 資料（多為 DR 或已下市股）視為不合格
 
     # ===== 歷史股本（季頻財報 deadline 對齊）=====
     cap_q = data.get("financial_statement:股本").apply(pd.to_numeric, errors="coerce")
     cap_q = cap_q[[c for c in keep if c in cap_q.columns]]
     cap_dl = cap_q.deadline()
-    cap_daily = cap_dl.reindex(close.index).ffill().shift(1)
+    cap_daily = on_sessions(cap_dl, close.index).shift(1)
     cap_ok = cap_daily >= config.cap_threshold    # 沒有股本資料視為不合格
     print(f"[V5] 歷史股本序列就緒：{cap_daily.shape[1]} 檔 x {len(cap_daily)} 交易日 | 門檻 {config.cap_threshold/1e5:.0f} 億")
 

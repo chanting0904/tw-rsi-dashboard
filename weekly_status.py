@@ -23,6 +23,8 @@ def write_status(state, *, stage='signal', attempt=1, max_attempts=3,
     # 兩天之間的休市日也能補做（與 check_and_run.py 相同範圍）。
     if expected is None or not release_day <= today <= expected:
         return None
+    if state != 'ready' and already_published(Path(path) if path else STATUS_FILE, expected):
+        return None    # 計畫已發布且仍有效；後續某一輪失敗另有告警，不可把可用的計畫改成失敗並鎖住試算
     result = {'state': state, 'rebalance_date': expected.isoformat(),
               'updated_at': now.isoformat(), 'stage': stage,
               'attempt': attempt, 'max_attempts': max_attempts,
@@ -38,6 +40,17 @@ def write_status(state, *, stage='signal', attempt=1, max_attempts=3,
     temporary.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
     temporary.replace(destination)
     return result
+
+
+def already_published(destination, expected):
+    try:
+        status = json.loads(destination.read_text(encoding='utf-8'))
+        signal = json.loads((destination.parent / 'latest_signals.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return False
+    return (status.get('state') == 'ready' and status.get('rebalance_date') == expected.isoformat()
+            and signal.get('rebalance_date') == expected.isoformat()
+            and status.get('canonical_hash') == fingerprint(signal))
 
 
 def sync_ready_status(signal, validation, performance, *, path=None):

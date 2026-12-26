@@ -1,5 +1,6 @@
 import datetime as dt
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -42,6 +43,30 @@ class RetryTests(unittest.TestCase):
             path = Path(folder) / 'status.json'
             self.assertIsNone(write_status('failed', today=dt.date(2026, 10, 14), path=path, holidays=set()))
             self.assertFalse(path.exists())
+
+    def test_failure_after_publication_keeps_the_usable_plan(self):
+        from publish_gate import fingerprint
+        day, later = dt.date(2026, 10, 15), dt.date(2026, 10, 16)
+        signal = {'rebalance_date': '2026-10-16', 'actions': []}
+        ready = {'state': 'ready', 'rebalance_date': '2026-10-16', 'canonical_hash': fingerprint(signal)}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'weekly_status.json'
+            (Path(folder) / 'latest_signals.json').write_text(json.dumps(signal), encoding='utf-8')
+            for today in (day, later):
+                for state in ('running', 'retrying', 'failed'):
+                    path.write_text(json.dumps(ready), encoding='utf-8')
+                    self.assertIsNone(write_status(state, today=today, path=path, holidays=set()))
+                    self.assertEqual(json.loads(path.read_text(encoding='utf-8')), ready)
+            # 上一期的完成狀態、或計畫內容與狀態不符時，仍要如實標示失敗。
+            for stale in ({**ready, 'rebalance_date': '2026-10-08'}, {**ready, 'canonical_hash': 'other'}, {**ready, 'state': 'running'}):
+                path.write_text(json.dumps(stale), encoding='utf-8')
+                self.assertEqual(write_status('failed', today=later, path=path, holidays=set())['state'], 'failed')
+
+    def test_plan_step_times_out_before_the_whole_job(self):
+        workflow = (Path(__file__).resolve().parents[1] / '.github/workflows/update_pages.yml').read_text(encoding='utf-8')
+        job = int(re.search(r'runs-on: ubuntu-latest\s+timeout-minutes: (\d+)', workflow).group(1))
+        step = int(re.search(r"timeout-minutes: (\d+)[^\n]*\n\s+env:\n\s+FORCE_FULL", workflow).group(1))
+        self.assertLess(step, job - 10)
 
     def test_public_state_does_not_leak_error_or_credentials(self):
         with tempfile.TemporaryDirectory() as folder:

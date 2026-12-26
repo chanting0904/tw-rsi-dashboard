@@ -170,7 +170,7 @@ def build_events(announcements, close, adjusted, official_cash=None, stock_grant
         if abs(implied-known) < .005:
             continue
         # Recognize common stock splits/consolidations, not arbitrary price moves.
-        candidates=[.1,.2,.25,.5,2.,4.,5.,10.]
+        candidates=[.05,.1,.2,.25,.4,.5,2.,2.5,4.,5.,10.,20.]
         match=min(candidates,key=lambda x:abs(x-implied))
         if abs(implied-match) < .003 and 'ratio' not in item:
             item.update(ratio=match,kind='SPLIT_FACTOR')

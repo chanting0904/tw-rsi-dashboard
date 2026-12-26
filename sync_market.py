@@ -135,6 +135,10 @@ def refresh(root=ROOT, through=None, *, getter=fetch):
                  'endDate': ahead.replace('-', '/'), 'response': 'json'}, False),
             ('parvalue:TWSE', 'https://www.twse.com.tw/exchangeReport/TWTB8U',
                 {'response': 'json', 'startDate': begin, 'endDate': end}, False),
+            # 上櫃變更面額（拆股）與上市是不同的表；漏抓時 1 拆 4 會被當成異常跳價而停止更新。
+            ('parvalue:TPEx', 'https://www.tpex.org.tw/www/zh-tw/bulletin/pvChgRslt',
+                {'startDate': begin[:4] + '/' + begin[4:6] + '/' + begin[6:],
+                 'endDate': through.replace('-', '/'), 'response': 'json'}, False),
         ]
         # 官方按公告年度查詢。年初當年度幾乎沒有公告（近兩年都到 6 月初才滿 200 筆），
         # 所以上半年連去年度一起查：去年度維持筆數檢查，當年度允許很少或明確查無。
@@ -316,6 +320,12 @@ def save_references(store, document, identity, source, cutoff, through, upcoming
                 continue
             before = next((number(v) for k, v in row.items() if ('前收盤' in k or '最後交易' in k)), None)
             reference = next((number(v) for k, v in row.items() if '參考價' in k and ('恢復' in k or '除權息' in k)), None)
+            if identity.startswith('ex:'):
+                # 「除權息參考價」含現金增資的理論跌幅，但沒參加認購的持股不會因此多出股票或現金。
+                # 歷史快照與官方漲停價都以「減除股利參考價」為準；欄位不見時停止更新，不可退回舊欄位。
+                if '減除股利參考價' not in row:
+                    raise ValueError('官方除權息表缺少減除股利參考價欄位')
+                reference = number(row['減除股利參考價'])
             market = 'tse' if identity.endswith('TWSE') else 'otc'
             if before is None and not identity.startswith('ex:'):
                 # 來源沒附前收盤時：停止買賣期間沒有成交，恢復日前最後一筆官方收盤即為停止前收盤。

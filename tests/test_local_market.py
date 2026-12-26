@@ -343,6 +343,75 @@ def announcement_page(count, *, year=2026):
 NO_ANNOUNCEMENTS = '<title>公司股利分派公告資料彙總表</title><center>查無符合條件之資料</center>'.encode()
 
 
+class CorporateReferenceTests(unittest.TestCase):
+    def saved(self, identity, fields, row, *, through='2026-12-31', bars=()):
+        with tempfile.TemporaryDirectory() as folder:
+            store = MarketStore(folder)
+            store.db.executemany('INSERT INTO bars VALUES(?,?,?,?,?,?,?,?)', bars)
+            try:
+                save_references(store, {'stat': 'ok', 'tables': [{'fields': fields, 'data': [row]}]}, identity, 'test', '2026-10-23', through)
+                return (store.db.execute('SELECT day,code,before,reference FROM references_by_date').fetchall(),
+                        dict(store.db.execute('SELECT dataset,value FROM values_by_date').fetchall()))
+            finally:
+                store.close()
+
+    PAR_FIELDS = ['恢復買賣日期', '證券代號', '證券名稱', '最後交易日之收盤價格', '恢復買賣開始參考價', '漲停價格', '跌停價格', '開始交易基準價', '詳細資料']
+
+    def test_otc_par_value_change_uses_the_official_table(self):
+        # 櫃買 pvChgRslt 真實資料：6870 自 2026-12-28 起 1 拆 4。
+        rows, values = self.saved('parvalue:TPEx', self.PAR_FIELDS,
+            ['1151228', '6870', '騰雲            ', '531.00', '132.75', '146.00', '119.50', '133.00', '<table></table>'])
+        self.assertEqual(rows, [('2026-12-28', '6870', 531.0, 132.75)])
+        self.assertEqual(values, {})
+
+    def test_otc_split_no_longer_looks_like_an_unexplained_jump(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = MarketStore(folder)
+            days = ['2026-12-16', '2026-12-17', '2026-12-18', '2026-12-28']
+            store.db.executemany('INSERT INTO bars VALUES(?,?,?,?,?,?,?,?)', [(d, '2330', 10, 10, 10, 10, 1, 't') for d in days]
+                + [(d, '6870', p, p, p, p, 1, 't') for d, p in (('2026-12-16', 531), ('2026-12-28', 133))])
+            with patch.object(store, 'base', return_value=pd.DataFrame(columns=['2330', '6870'])):
+                self.assertEqual([x[0] for x in unexplained_jumps(store, ['2026-12-28'])], ['6870'])
+                save_references(store, {'stat': 'ok', 'tables': [{'fields': self.PAR_FIELDS, 'data': [
+                    ['1151228', '6870', '騰雲', '531.00', '132.75', '146.00', '119.50', '133.00', '']]}]}, 'parvalue:TPEx', 'test', '2026-10-23', '2026-12-28')
+                self.assertEqual(unexplained_jumps(store, ['2026-12-28']), [])
+            store.close()
+
+    def test_refresh_requests_par_value_changes_for_both_markets(self):
+        saved, _ = AnnouncementYearRolloverTests().refresh('2026-12-28', {'115': announcement_page(200)})
+        self.assertLessEqual({'parvalue:TWSE', 'parvalue:TPEx'}, set(saved))
+
+    TWSE_EX = ['資料日期', '股票代號', '股票名稱', '除權息前收盤價', '除權息參考價', '權值+息值', '權/息', '減除股利參考價']
+    OTC_EX = ['除權息日期', '代號', '名稱', '除權息前收盤價', '除權息參考價', '權/息', '減除股利參考價', '現金股利', '每仟股無償配股', '現金增資股數']
+
+    def test_rights_issue_is_not_treated_as_a_free_distribution(self):
+        # 官方真實資料：上市 3706、上櫃 5475 的純現金增資除權。
+        rows, values = self.saved('ex:TWSE', self.TWSE_EX, ['115年11月27日', '3706', '神達', '60.10', '59.48', '0.62', '權', '60.10'])
+        self.assertEqual(rows, [('2026-11-27', '3706', 60.1, 60.1)])
+        self.assertEqual(float(values['dividend_tse:除權息參考價']), 60.1)
+        rows, _ = self.saved('ex:TPEx', self.OTC_EX, ['115/11/16', '5475', '德宏', '211.00', '204.88', '除權', '211.00', '0.00000000', '0.00000000', '12000000'])
+        self.assertEqual(rows, [('2026-11-16', '5475', 211.0, 211.0)])
+
+    def test_real_dividends_keep_the_same_reference(self):
+        rows, _ = self.saved('ex:TWSE', self.TWSE_EX, ['115年10月23日', '2028', '威致', '16.55', '16.35', '0.2', '息', '16.35'])
+        self.assertEqual(rows, [])    # 起算日當天不重寫
+        rows, _ = self.saved('ex:TWSE', self.TWSE_EX, ['115年10月26日', '2028', '威致', '16.55', '16.35', '0.2', '息', '16.35'])
+        self.assertEqual(rows, [('2026-10-26', '2028', 16.55, 16.35)])
+
+    def test_missing_dividend_only_reference_stops_the_update(self):
+        with self.assertRaisesRegex(ValueError, '減除股利參考價'):
+            self.saved('ex:TWSE', self.TWSE_EX[:-1], ['115年11月27日', '3706', '神達', '60.10', '59.48', '0.62', '權'])
+        with self.assertRaisesRegex(ValueError, '有效參考價'):
+            self.saved('ex:TWSE', self.TWSE_EX, ['115年11月27日', '3706', '神達', '60.10', '59.48', '0.62', '權', '--'])
+
+    def test_report_corrections_written_on_closed_days_take_effect_next_session(self):
+        from v5_engine.market import on_sessions
+        sessions = pd.DatetimeIndex(['2026-11-12', '2026-11-13', '2026-11-16', '2026-11-17'])
+        frame = pd.DataFrame({'2884': [4.02, 3.53]}, index=pd.DatetimeIndex(['2026-11-12', '2026-11-14']))   # 11-14 是週六
+        self.assertEqual(on_sessions(frame, sessions)['2884'].tolist(), [4.02, 4.02, 3.53, 3.53])
+        self.assertEqual(on_sessions(frame, sessions).shift(1)['2884'].tolist()[1:], [4.02, 4.02, 3.53])
+
+
 class AnnouncementYearRolloverTests(unittest.TestCase):
     def test_new_year_may_be_empty_only_with_an_explicit_official_answer(self):
         self.assertEqual(announcement_rows(NO_ANNOUNCEMENTS, '2027-01-04', minimum=0), [])

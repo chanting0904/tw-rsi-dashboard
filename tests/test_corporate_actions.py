@@ -29,6 +29,16 @@ class CorporateActionTests(unittest.TestCase):
         self.assertEqual(cash,1000)
         self.assertEqual(records[0]['shares'],33)
 
+    def test_par_value_exchange_rates_are_recognized(self):
+        # 官方變更面額出現過的換股率（含 2.5、20），持有時不可因「尚未對帳」中止。
+        days=pd.DatetimeIndex(['2026-12-16','2026-12-28'])
+        for ratio in (2.,2.5,4.,5.,10.,20.):
+            close=pd.DataFrame({'6870':[500.,500./ratio]},index=days)
+            adjusted=pd.DataFrame({'6870':[500.,500.]},index=days)
+            events=build_events(pd.DataFrame(columns=['symbol','公告日期']),close,adjusted)
+            event=events[days[1]]['6870']
+            self.assertEqual((event.get('kind'),event.get('ratio')),('SPLIT_FACTOR',ratio))
+
     def test_no_entitlement_to_stock_bought_on_ex_date(self):
         day=pd.Timestamp('2026-01-05')
         ledger=CorporateLedger({day:{'2330':{'cash':5.,'payment':day}}})
