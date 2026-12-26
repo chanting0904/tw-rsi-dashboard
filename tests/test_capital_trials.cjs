@@ -17,7 +17,7 @@ function open(store,previous,current,day,addback=[],hour='12:00',closures=[]){
  OP=s.initOrderPlanner({data,now:()=>day+'T'+hour,money:String,getCapital:()=>WC?.getCapital(),onHoldings:()=>WC?.recalculate(),getTargets:()=>WC?.getTargets()});
  WC=s.initWeeklyCapital({data,money:n=>'$'+Math.round(n),onChange:()=>OP?.render(),getActual:u=>OP?.getActual(u)||null,today:()=>day,now:()=>day+'T'+hour});
  const fire=(id,e)=>{for(const f of $(id).L[e]||[])f({target:$(id)});};
- return {$,data,type(id,v){$(id).value=String(v);fire(id,'input');},press(id){fire(id,'click');},click(id){shown=null;fire(id,'click');return this;},error:()=>$('weekly-capital-error').textContent,note:()=>$('weekly-capital-summary').textContent,
+ return {$,data,tick(d,t){day=d;hour=t;WC.validateFreshness();return $('weekly-capital-basis').textContent;},type(id,v){$(id).value=String(v);fire(id,'input');},press(id){fire(id,'click');},click(id){shown=null;fire(id,'click');return this;},error:()=>$('weekly-capital-error').textContent,note:()=>$('weekly-capital-summary').textContent,
   targets:()=>Object.fromEntries(shown.rows.filter(r=>r.target).map(r=>[r.code,r.target])),current:()=>Object.fromEntries(shown.rows.filter(r=>r.current).map(r=>[r.code,r.current])),changed:()=>Array.from(shown.rows.filter(r=>r.change),r=>r.code)};
 }
 const lines=h=>Object.entries(h).map(x=>x.join(' ')).join('\n');
@@ -294,9 +294,31 @@ test('a remainder list says so when another matching has passed since the holdin
  assert.doesNotMatch(again('2026-12-24','22:00'),/⚠/);assert.doesNotMatch(again('2026-12-25','14:00'),/⚠/);assert.match(again('2026-12-25','15:00'),/✅ 補單.*⚠ 填完之後，12-25 14:30 又撮合過一次/);
  p.type('order-holdings',lines(real));p.click('order-calc');assert.deepEqual(p.changed(),[]);assert.doesNotMatch(basis(p),/⚠/);p=open(store,W1,W2,'2026-12-29',[],'15:00');p.click('cap-apply');assert.deepEqual(p.changed(),[]);assert.doesNotMatch(basis(p),/⚠/);
 });
+test('pressing calculate again with the same shares keeps the reminder until the shares are changed',()=>{
+ const store={},real=firstWeek(store,[100000],{mark:100000})[100000],half=lines(cut(real,'1105',.5)),basis=p=>p.$('weekly-capital-basis').textContent;let p=open(store,W1,W2,'2026-12-24',[],'18:00');p.type('order-holdings',half);p.click('order-calc');p.click('order-calc');assert.doesNotMatch(basis(p),/⚠/);
+ for(const [day,time] of [['2026-12-25','15:00'],['2026-12-25','15:05'],['2026-12-26','09:00']]){p=open(store,W1,W2,day,[],time);p.type('order-holdings',half);p.click('order-calc');assert.deepEqual(p.changed(),['1105']);assert.match(basis(p),/⚠ 股數和 12-24 18:00 填的一樣，但 12-25 14:30 撮合過/);}
+ p=open(store,W1,W2,'2026-12-28',[],'15:00');p.click('order-calc');assert.match(basis(p),/填的一樣，但 12-28 14:30 撮合過/);
+ p.type('order-holdings',lines(cut(real,'1105',.8)));p.click('order-calc');assert.deepEqual(p.changed(),['1105']);assert.doesNotMatch(basis(p),/⚠/);
+ p.type('order-holdings',lines(real));p.click('order-calc');p.click('order-calc');assert.deepEqual(p.changed(),[]);assert.doesNotMatch(basis(p),/⚠/);
+});
+test('holdings typed before ordering and pressed again after the matching are questioned',()=>{
+ const store={},holdings='1101 60\n1102 60';firstWeek(store,[100000],{holdings,mark:100000});const p=open(store,W1,W2,'2026-12-24',[],'14:40');p.click('order-calc');assert.equal(p.error(),'');assert.match(p.$('weekly-capital-basis').textContent,/✅ 補單.*⚠ 股數和 12-23 \d\d:\d\d 填的一樣，但 12-24 14:30 撮合過/);
+});
+test('a page left open shows the reminder once the matching has passed, without changing the list',()=>{
+ const store={},holdings='1101 60\n1102 60',real=firstWeek(store,[100000],{holdings,mark:100000})[100000];
+ let p=open(store,W1,W2,'2026-12-24',[],'10:00');p.click('cap-apply');const list=JSON.stringify(p.targets()),saved=JSON.stringify(store);assert.doesNotMatch(p.tick('2026-12-24','14:29'),/下單前填的/);
+ for(const t of ['14:30','14:31','15:00'])assert.equal(p.tick('2026-12-24',t).match(/⚠ 這是下單前填的持股/g).length,1);assert.equal(JSON.stringify(p.targets()),list);assert.equal(JSON.stringify(store),saved);
+ p.type('order-holdings',lines(cut(real,'1105',.5)));p.click('order-calc');assert.doesNotMatch(p.tick('2026-12-25','14:29'),/⚠/);assert.equal(p.tick('2026-12-25','14:30').match(/⚠/g).length,1);for(const [t,last] of [['14:29','12-25'],['14:31','12-28']]){const text=p.tick('2026-12-28',t);assert.equal(text.match(/⚠/g).length,1);assert.match(text,new RegExp('填完之後，'+last+' 14:30'));}
+ p.click('order-calc');assert.match(p.$('weekly-capital-basis').textContent,/⚠ 股數和 /);const again=p.tick('2026-12-29','14:30');assert.equal(again.match(/⚠/g).length,1);assert.match(again,/填完之後，12-29 14:30/);assert.deepEqual(p.changed(),['1105']);
+});
+test('the once-a-minute reminder covers a marked over-held list and never stops the page on a damaged record',()=>{
+ for(const mark of [true,false]){const store={},real=firstWeek(store,[100000],{mark:100000})[100000],p=open(store,W1,W2,'2026-12-28',[],'10:00');p.type('order-holdings',lines({...cut(real,'1105',.5),1110:real['1110']+400}));p.click('order-calc');if(mark)p.press('weekly-capital-ordered');
+  assert.doesNotMatch(p.tick('2026-12-28','14:29'),/下單前填的/);assert.equal(/下單前填的/.test(p.tick('2026-12-28','14:31')),mark);}
+ for(const planned_at of ['garbage','2026-99-99T10:00']){const store={};firstWeek(store,[100000],{mark:100000});const all=JSON.parse(store[week]);for(const x of all['2026-12-24'].byCapital)x.planned_at=planned_at;store[week]=JSON.stringify(all);const p=open(store,W1,W2,'2026-12-24',[],'10:00');p.click('cap-apply');assert.equal(p.error(),'');const before=p.tick('2026-12-24','14:00');assert.equal(p.tick('2026-12-24','14:31'),before);}
+});
 test('a damaged typing time does not hide the remainder list',()=>{
  for(const at of ['garbage','2026-12-99T18:00','2026/12/25 18:00']){const store={},real=firstWeek(store,[100000],{mark:100000})[100000];let p=open(store,W1,W2,'2026-12-24',[],'18:00');p.type('order-holdings',lines(cut(real,'1105',.5)));p.click('order-calc');
-  const key='v6_order_holdings_confirmed',saved=JSON.parse(store[key]);store[key]=JSON.stringify({...saved,at});p=open(store,W1,W2,'2026-12-25',[],'15:00');p.click('cap-apply');assert.equal(p.error(),'',at);assert.ok(Object.keys(p.targets()).length);}
+  const key='v6_order_holdings_confirmed',saved=JSON.parse(store[key]);store[key]=JSON.stringify({...saved,at,since:at});p=open(store,W1,W2,'2026-12-25',[],'15:00');p.click('cap-apply');assert.equal(p.error(),'',at);assert.ok(Object.keys(p.targets()).length);}
 });
 test('fills outside the range of the plan are questioned',()=>{
  const store={},real=firstWeek(store,[100000],{holdings:'1101 60\n1102 60',mark:100000})[100000],p=open(store,W1,W2,'2026-12-28');p.type('order-holdings',lines({...real,1103:real['1103']+40}));p.click('order-calc');

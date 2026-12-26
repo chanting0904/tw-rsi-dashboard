@@ -58,7 +58,7 @@
   root.initWeeklyCapital=function({data,money,isReady=()=>true,onChange=()=>{},getActual=()=>null,today=()=>new Date(Date.now()+8*3600e3).toISOString().slice(0,10),
     now=()=>new Date(Date.now()+8*3600e3).toISOString().slice(0,16)}){
     const $=id=>document.getElementById(id),key='v4_weekly_capital_snapshots_v1';
-    let plan=null,record=null,saved={};
+    let plan=null,record=null,remind=null,reminded='',saved={};
     const addback=data.capital_addback||[],resumed=()=>addback.some(x=>x.resume_date<=today());
     // 每次都重讀：另一個分頁可能剛存了紀錄或標記，不可用這一頁的舊內容蓋掉。
     // 瀏覽器裡的紀錄壞掉時只丟掉壞的部分，不可讓整頁停住。
@@ -149,7 +149,7 @@
         box.appendChild(table);rootTable.appendChild(box);
       }
     }
-    function invalidate(){$('addback-note').textContent='';plan=null;record=null;resetSummary();$('weekly-capital-copy-note').textContent='';$('weekly-capital-results').hidden=true;$('weekly-capital-error').textContent='請確認兩週總資金後，按「計算本週買賣」。';onChange();}
+    function invalidate(){$('addback-note').textContent='';plan=null;record=null;remind=null;resetSummary();$('weekly-capital-copy-note').textContent='';$('weekly-capital-results').hidden=true;$('weekly-capital-error').textContent='請確認兩週總資金後，按「計算本週買賣」。';onChange();}
     function calculate(){
       plan=null;record=null;reload();resetSummary();$('weekly-capital-results').hidden=true;$('weekly-capital-copy-note').textContent='';
       try{
@@ -192,8 +192,10 @@
         const rows=[...plan.rows].filter(r=>r.current||r.target).sort(byRank);
         renderGroupedRows(rows);
         renderOverview(plan,rows);const note=remainderNote(current,capital,broker,!!added);
-        if(plan.source==='actual')$('weekly-capital-basis').textContent='本週 '+plan.date+'；'+(remainder?'✅ 補單：依你 '+(actual.at?actual.at.slice(5).replace('T',' '):'之前')+' 填的持股，只列照 '+money(capital)+' 那份還沒成交的股數。'+matchedSince(plan.rows,actual.at)+remainderWarnings(plan.rows,goal):'✅ 原有股數用你輸入的實際持股。'+(overfull?'⚠ 手上股票比原計畫多，已重新計算整份：打錯的話請改正再算；沒有打錯、要照這份下單，請按「我照這份下單」。':beforeFill(current,broker,actual.at)?'⚠ 這是下單前填的持股；要補單，請先在下方填成交後的持股，再按「用實際持股計算」。':estimated(current,broker,actual.at)?'⚠ 這次是重新計算，不是補單：之前那份的原有股數是推算的，也沒有按「我照這份下單」；請和當時的下單紀錄核對。':'')+(snapshot?.missing?.length?'⚠ 上週補單時沒有填 '+snapshot.missing.join('、')+'，請確認這次的股數有包含原有的部分。':''))+(outside.length?'⚠ '+outside.join('、')+' 不在本週策略資料，清單沒有列入，請看下方核對表。':'');
-        else $('weekly-capital-basis').textContent=(actual?.stale&&!(plan.source==='saved'&&snapshot?.actual)?'⚠ 下方留有之前輸入的持股，但本週還沒確認，所以沒有採用；請核對後按「用實際持股計算」。':'')+'上週基準 '+plan.previousDate+' → 本週 '+plan.date+'；'+(plan.source==='saved'?(carried.choices.length>1?'✅ 原有股數接續這台瀏覽器上週用 '+money(snapshot.capital)+' 算出的股數。':'✅ 原有股數接續上週。')+(snapshot?.missing?.length?'⚠ 上週補單時沒有填 '+snapshot.missing.join('、')+'；如果還在手上，請在下方填實際持股再算，否則會列成新買。':'')+'上週有未成交的，請在下方更新實際持股。':'⚠ 注意：這台瀏覽器找不到上週用 '+money(plan.previousCapital)+' 算出的清單'+(savedWeek.length?'（上週資料已更新）':'')+'，原有股數是推算的，可能差幾股。請匯入上週的備份碼，或在下方輸入實際持股。');
+        if(plan.source==='actual')$('weekly-capital-basis').textContent='本週 '+plan.date+'；'+(remainder?'✅ 補單：依你 '+(actual.at?actual.at.slice(5).replace('T',' '):'之前')+' 填的持股，只列照 '+money(capital)+' 那份還沒成交的股數。'+matchedSince(plan,actual)+remainderWarnings(plan.rows,goal):'✅ 原有股數用你輸入的實際持股。'+(overfull?'⚠ 手上股票比原計畫多，已重新計算整份：打錯的話請改正再算；沒有打錯、要照這份下單，請按「我照這份下單」。':beforeFill(current,broker,actual.at)?ORDERED_BEFORE:estimated(current,broker,actual.at)?'⚠ 這次是重新計算，不是補單：之前那份的原有股數是推算的，也沒有按「我照這份下單」；請和當時的下單紀錄核對。':'')+(snapshot?.missing?.length?'⚠ 上週補單時沒有填 '+snapshot.missing.join('、')+'，請確認這次的股數有包含原有的部分。':''))+(outside.length?'⚠ '+outside.join('、')+' 不在本週策略資料，清單沒有列入，請看下方核對表。':'');
+        remind=plan.source!=='actual'?null:remainder?()=>matchedSince(plan,actual):()=>(!overfull||record?.ordered)&&beforeFill(current,broker,actual.at)?ORDERED_BEFORE:'';
+        reminded=remind?remind():'';
+        if(plan.source!=='actual')$('weekly-capital-basis').textContent=(actual?.stale&&!(plan.source==='saved'&&snapshot?.actual)?'⚠ 下方留有之前輸入的持股，但本週還沒確認，所以沒有採用；請核對後按「用實際持股計算」。':'')+'上週基準 '+plan.previousDate+' → 本週 '+plan.date+'；'+(plan.source==='saved'?(carried.choices.length>1?'✅ 原有股數接續這台瀏覽器上週用 '+money(snapshot.capital)+' 算出的股數。':'✅ 原有股數接續上週。')+(snapshot?.missing?.length?'⚠ 上週補單時沒有填 '+snapshot.missing.join('、')+'；如果還在手上，請在下方填實際持股再算，否則會列成新買。':'')+'上週有未成交的，請在下方更新實際持股。':'⚠ 注意：這台瀏覽器找不到上週用 '+money(plan.previousCapital)+' 算出的清單'+(savedWeek.length?'（上週資料已更新）':'')+'，原有股數是推算的，可能差幾股。請匯入上週的備份碼，或在下方輸入實際持股。');
         // 減資由上面的勾選框加回；其他停牌（例如拆股）沒有官方換股資料可先算，只提醒。
         const halted=rows.filter(r=>r.current&&!addback.some(x=>x.code===r.code)&&!['TRADABLE','OUTSIDE_TARGET',undefined].includes((current.actions||[]).find(a=>String(a.stock_code)===r.code)?.trading_status));
         if(halted.length)$('weekly-capital-basis').textContent+='⚠ '+halted.map(r=>r.name).join('、')+' 目前不能交易：App 的總資產如果沒有包含，請自己加上再計算。';
@@ -207,7 +209,7 @@
         if(!stored)$('weekly-capital-error').textContent='本次計算有效，但瀏覽器無法儲存股數；請按「存到 Telegram」或「複製備份碼」保存，下週貼回。';
         $('weekly-capital-summary').textContent=stored==='kept'?'⚠ 這份是沒有實際持股的推算，和之前用 '+money(record.capital)+' 記住的那份股數不同。下週仍接續記住的那份；要照這份下單，請按「我照這份下單」。':replaced?'⚠ 這份已取代你之前標記的那份。如果只是持股打錯，請改正再算一次。':note||trialNote(current);if(overfull){record.ordered=false;record.replaces=true;}showOrdered();
         onChange();
-      }catch(error){plan=null;resetSummary();$('weekly-capital-error').textContent=error.message;onChange();}
+      }catch(error){plan=null;remind=null;resetSummary();$('weekly-capital-error').textContent=error.message;onChange();}
     }
     const label=(x,all)=>{const typed=x.input_capital??x.capital;return all.filter(y=>(y.input_capital??y.capital)===typed).length>1?money(x.capital):money(typed);};
     const amounts=list=>list.map(x=>label(x,list)).join('、');
@@ -238,10 +240,21 @@
       const mine=recorded(current.rebalance_date).find(x=>x.planned_at&&(x.input_capital===broker||x.capital===broker)),filled=mine?nextFill(mine.planned_at):'';
       return !settled(current,at)||(!!filled&&now()>=filled&&at<filled);
     }
+    const ORDERED_BEFORE='⚠ 這是下單前填的持股；要補單，請先在下方填成交後的持股，再按「用實際持股計算」。';
+    // 到現在為止最近一次的盤後撮合。
+    function lastFill(){
+      const day=new Date(now().slice(0,10)+'T00:00:00Z');if(now().slice(11)<'14:30')day.setUTCDate(day.getUTCDate()-1);
+      while([0,6].includes(day.getUTCDay())||closed.has(day.toISOString().slice(0,10)))day.setUTCDate(day.getUTCDate()-1);
+      return day.toISOString().slice(0,10)+'T14:30';
+    }
+    // 傳回空白＝之後還沒撮合過；否則是最近一次撮合的時間。date：下單前就填的，從調倉日那次撮合算起。
+    const passedFill=(at,date)=>{let next=typeof at==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(at)&&!Number.isNaN(Date.parse(at))?nextFill(at):'';if(next&&date)next=[next,nextFill(date+'T00:00')].sort()[1];return next&&now()>=next?lastFill().slice(5).replace('T',' '):'';};
     // 填完持股後又撮合過一次，清單還有要下的單：可能已經成交，提醒先更新。
-    function matchedSince(rows,at){
-      const next=typeof at==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(at)&&!Number.isNaN(Date.parse(at))?nextFill(at):'';
-      return next&&now()>=next&&rows.some(r=>r.change)?'⚠ 填完之後，'+next.slice(5).replace('T',' ')+' 又撮合過一次；那天有掛補單的話，請先更新持股再算。':'';
+    // since：股數完全沒改、只是再按一次計算時，保留最早填這組股數的時間。
+    function matchedSince({rows,date},{at,since}){
+      if(!rows.some(r=>r.change))return '';
+      const next=passedFill(at),same=next?'':passedFill(since,date);
+      return next?'⚠ 填完之後，'+next+' 又撮合過一次；那天有掛補單的話，請先更新持股再算。':same?'⚠ 股數和 '+since.slice(5,16).replace('T',' ')+' 填的一樣，但 '+same+' 撮合過；有成交的話，請先更新持股再算。':'';
     }
     // 已過撮合，但同金額的那份是推算的、又沒標記，所以不能拿來補單。
     function estimated(current,broker,at){
@@ -362,6 +375,9 @@
     if(addback.length)$('addback-label').textContent='自動加回停牌中的 '+addback.map(x=>x.name).join('、')+'（上面直接填 App 顯示的總資產）';
     if(addback.length)$('addback-help').textContent=addback.map(x=>x.name+' '+x.resume_date+' 恢復買賣').join('、')+'。填持股時：'+addback.map(x=>x.name+'填換股'+(x.resume_date<=data.capital_signal?.rebalance_date?'後':'前')+'股數').join('、')+'。App 的總資產已經包含這檔時請取消勾選，以免重複計算；恢復買賣當天起重新填總資產，會自動取消勾選。';
     prefill();
-    return {validateFreshness:()=>{if(plan&&!isReady()){invalidate();$('weekly-capital-error').textContent='本週訊號狀態已改變，舊清單已隱藏；請等待確認後重新計算。';}},recalculate:()=>{if($('cap').value)calculate();},getCapital:()=>plan?plan.capital:null,getTargets:()=>plan?plan.rows.map(r=>({code:r.code,name:r.name,quantity:r.target})):null};
+    return {validateFreshness:()=>{if(plan&&!isReady()){invalidate();$('weekly-capital-error').textContent='本週訊號狀態已改變，舊清單已隱藏；請等待確認後重新計算。';}
+      // 頁面一直開著、跨過 14:30 撮合時，補上重開頁面才會看到的提醒；清單股數不動。
+      let late='';try{late=plan&&remind?remind():'';}catch(_){}   // 紀錄損壞時不提醒，但不可中斷頁面的定時更新
+      if(late&&late!==reminded){const basis=$('weekly-capital-basis');basis.textContent=(reminded?basis.textContent.replace(reminded,''):basis.textContent)+late;reminded=late;}},recalculate:()=>{if($('cap').value)calculate();},getCapital:()=>plan?plan.capital:null,getTargets:()=>plan?plan.rows.map(r=>({code:r.code,name:r.name,quantity:r.target})):null};
   };
 })(typeof globalThis!=='undefined'?globalThis:this);
