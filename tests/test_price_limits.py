@@ -3,7 +3,7 @@ import unittest
 import pandas as pd
 
 from v5_engine.innovation_board import innovation_codes, still_innovation, transfers, unregistered_transfers
-from v5_engine.price_limits import at_limit, limit_flags, limit_prices
+from v5_engine.price_limits import at_limit, limit_flags, limit_prices, limit_state
 
 
 class PriceLimitTests(unittest.TestCase):
@@ -30,6 +30,23 @@ class PriceLimitTests(unittest.TestCase):
         self.assertFalse(up['1'].any() or down['1'].any())
         self.assertEqual(up['2'].tolist(), [False, False, True])
         self.assertEqual(down['3'].tolist(), [False, True, False])
+
+    def test_day_after_a_halt_is_compared_with_the_last_quote(self):
+        # 5478 智冠 2023-12-22：前一日沒有報價，當天整日鎖跌停（188.5 → 170），不可當成能賣出
+        days = pd.to_datetime(['2023-12-20', '2023-12-21', '2023-12-22', '2023-12-25'])
+        price = pd.DataFrame({'dn': [188.5, None, 170., 153.], 'up': [100., None, 110., 110.], 'free': [100., None, 91., 91.],
+                              'other': [100., None, 85., 85.], 'new': [None, None, 50., 55.]}, index=days)
+        up, down = limit_flags(price, price)
+        self.assertEqual(down['dn'].tolist(), [False, False, True, True])
+        self.assertEqual(up['up'].tolist(), [False, False, True, False])
+        self.assertFalse(up['free'].any() or down['free'].any())
+        # 跌超過跌停價，代表參考價另有調整，不是鎖跌停
+        self.assertFalse(down['other'].any())
+        self.assertEqual(up['new'].tolist(), [False, False, False, True])
+        for code in price:
+            for day in days:
+                self.assertEqual(limit_state(price, price, code, day), (up.at[day, code], down.at[day, code]))
+        self.assertEqual(limit_state(price, price, 'none', days[2]), (False, False))
 
 
 class InnovationBoardTests(unittest.TestCase):

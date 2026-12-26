@@ -1,7 +1,7 @@
 """Independent publication checks; no strategy calculation or notifications."""
-from .canonical import classify_day, prev_trading_day
+from .canonical import classify_day
 from .security_status import can_trade
-from .price_limits import at_limit
+from .price_limits import limit_state
 
 CHECK_NAMES = ['duplicate', 'conflict', 'target_sum', 'cash_no_overdraft', 'buffer', 'exposure_band',
                'exposure_upper_bound', 'share_qty', 'limit_up', 'limit_dn', 'delisted', 'missing_price', 'lookahead', 'security_status']
@@ -46,11 +46,7 @@ def run_checks(ctx, wp, ops, res):
         for code in wp.get('exposure_cap_blocked_codes', []):
             held = any(r['code'] == code and r['cur_sh'] > 0 for r in wp['recs'])
             missing = code not in raw.index or not (raw[code] > 0)
-            previous = prev_trading_day(ctx, wp['date'])
-            p0 = close[code].get(previous) if code in close.columns else None
-            p1 = close[code].get(wp['date']) if code in close.columns else None
-            limit_down = (not missing and p0 is not None and p1 is not None and p0 > 0
-                          and bool(at_limit(raw[code], p1 / p0 - 1, wp['date'])[1]))
+            limit_down = not missing and limit_state(ctx.close, close, code, wp['date'])[1]
             if held and (missing or limit_down or not can_trade(ctx, code, wp['date'])):
                 blocked.append(code)
         # All residual stock must be unable to sell; otherwise the final trim
@@ -64,8 +60,6 @@ def run_checks(ctx, wp, ops, res):
     if not all(int(o["trade_sh"]) >= 0 for o in ops):
         res["share_qty"]["detail"].append(str(wp["date"]))
     # --- 五項原本的假檢查改為實際掃描（避免恒 PASS）---
-    prev_d = prev_trading_day(ctx, wp["date"])
-    prev_row = close.loc[prev_d] if prev_d in close.index else None
     # missing_price：非 SELL 持股缺有效 price
     mp = [o["code"] for o in ops if o["action"] != "SELL" and not (o.get("price") and float(o["price"]) > 0)]
     if mp:
@@ -85,20 +79,17 @@ def run_checks(ctx, wp, ops, res):
                and not can_trade(ctx,o['code'],wp['date'])]
     res['security_status']['fail' if illegal else 'pass'] += 1
     if illegal:res['security_status']['detail'].append((str(wp['date']),illegal))
-    # limit_up / limit_dn：買進價不得誤買已漲停／跌停（真實漲跌停價，對照前一交易日）
+    # limit_up / limit_dn：買進價不得誤買已漲停／跌停（真實漲跌停價，對照最後一次報價）
     for o in ops:
-        if o["action"] in ("BUY", "REBALANCE_BUY") and o.get("price") and prev_row is not None:
+        if o["action"] in ("BUY", "REBALANCE_BUY") and o.get("price"):
             c = o["code"]
-            if c in prev_row.index and prev_row[c] and prev_row[c] > 0:
-                p0 = float(prev_row[c]); p1 = float(close[c].get(wp["date"], o["price"]))
-                price = float(ctx.close[c].get(wp["date"], o["price"])) if c in ctx.close else float(o["price"])
-                up, down = at_limit(price, p1 / p0 - 1, wp["date"])
-                if up:
-                    res["limit_up"]["fail"] += 1
-                    res["limit_up"]["detail"].append((str(wp["date"]), c, round(p1, 2), round(p0, 2)))
-                elif down:
-                    res["limit_dn"]["fail"] += 1
-                    res["limit_dn"]["detail"].append((str(wp["date"]), c, round(p1, 2), round(p0, 2)))
+            up, down = limit_state(ctx.close, close, c, wp["date"])
+            if up:
+                res["limit_up"]["fail"] += 1
+                res["limit_up"]["detail"].append((str(wp["date"]), c, round(float(o["price"]), 2)))
+            elif down:
+                res["limit_dn"]["fail"] += 1
+                res["limit_dn"]["detail"].append((str(wp["date"]), c, round(float(o["price"]), 2)))
     if res["limit_up"]["fail"] == 0:
         res["limit_up"]["pass"] += 1
     if res["limit_dn"]["fail"] == 0:

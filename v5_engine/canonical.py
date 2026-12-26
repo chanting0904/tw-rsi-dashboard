@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 from .recommendations import recommendation_metadata
 from .config import STRATEGY_COEFFICIENTS
 from .security_status import snapshot_hash, can_trade
-from .price_limits import at_limit
+from .price_limits import limit_state
 
 def classify_day(wp, trades_df):
     tdate = wp["date"]
@@ -76,9 +76,6 @@ def canonical_for(ctx, wp, trades_df, commit_sha):
     acts = []
     if ops:
         frame = ctx.adjusted_close if ctx.adjusted_close is not None else ctx.close
-        index = frame.index.get_loc(wp['date'])
-        prior_prices = frame.iloc[index-1] if index else None
-        current_prices = frame.iloc[index]
     for o in ops:
         buy_sh = sell_sh = 0
         buy_amt = sell_amt = 0
@@ -122,11 +119,8 @@ def canonical_for(ctx, wp, trades_df, commit_sha):
         if acts[-1]['stock_name'] == o['code'] and known_name:
             acts[-1]['stock_name'] = known_name
         acts[-1].update(metadata)
-        prior_price = prior_prices.get(o['code']) if prior_prices is not None else None
-        current_price = current_prices.get(o['code'])
-        change = current_price/prior_price-1 if prior_price is not None and prior_price>0 else 0.
         allowed = can_trade(ctx,o['code'],wp['date'])
-        limit_up, limit_down = at_limit(ctx.close.at[wp['date'],o['code']] if o['code'] in ctx.close else float('nan'), change, wp['date'])
+        limit_up, limit_down = limit_state(ctx.close, frame, o['code'], wp['date'])
         acts[-1]['buy_allowed'] = bool(allowed and not limit_up)
         acts[-1]['sell_allowed'] = bool(allowed and not limit_down)
         if not metadata['allocation_eligible']:

@@ -139,13 +139,15 @@ fn tick_size(price: f64, day: u32) -> f64 {
 }
 
 /// 收盤價是否等於真實漲停／跌停價（2015-06-01 前漲跌幅 7%）；無報價（NaN）為否。
-fn at_limit(price: f64, change: f64, day: u32) -> (bool, bool) {
+fn at_limit(price: f64, change: f64, day: u32, resumed: bool) -> (bool, bool) {
     let rate = if day >= 20150601 { 0.10 } else { 0.07 };
     let reference = price / (1.0 + change);
     let (upper, lower) = (reference * (1.0 + rate), reference * (1.0 - rate));
     let (ut, lt) = (tick_size(upper, day), tick_size(lower, day));
     let (upper, lower) = ((upper / ut + 1e-6).floor() * ut, (lower / lt - 1e-6).ceil() * lt);
-    (change > 0.0 && price >= upper - 1e-6, change < 0.0 && price <= lower + 1e-6)
+    // resumed：前一日沒有報價、以最後報價當參考價；超出漲跌停價一檔以上代表參考價不同，不判
+    (change > 0.0 && price >= upper - 1e-6 && !(resumed && price > upper + tick_size(upper, day) + 1e-6),
+     change < 0.0 && price <= lower + 1e-6 && !(resumed && price < lower - tick_size(lower, day) - 1e-6))
 }
 
 fn load(dir: &Path) -> Data {
@@ -175,10 +177,13 @@ fn load(dir: &Path) -> Data {
     // 漲跌停：真實漲跌停價，算式與 v5_engine/price_limits.py 相同
     let mut limit_up = vec![false; nd * nc];
     let mut limit_dn = vec![false; nd * nc];
+    let mut last: Vec<f64> = adjusted[..nc].to_vec();
     for d in 1..nd {
         for c in 0..nc {
-            let chg = adjusted[d * nc + c] / adjusted[(d - 1) * nc + c] - 1.0;
-            let (up, dn) = at_limit(close[d * nc + c], chg, dates[d]);
+            let (now, before) = (adjusted[d * nc + c], adjusted[(d - 1) * nc + c]);
+            let chg = now / last[c] - 1.0;
+            if !now.is_nan() { last[c] = now; }
+            let (up, dn) = at_limit(close[d * nc + c], chg, dates[d], before.is_nan());
             limit_up[d * nc + c] = up;
             limit_dn[d * nc + c] = dn;
         }

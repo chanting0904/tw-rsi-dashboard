@@ -32,6 +32,12 @@ def on_sessions(frame, sessions):
     return frame.reindex(frame.index.union(sessions)).ffill().reindex(sessions)
 
 
+def exit_average(close, days=60):
+    """（最後收盤, 均線）；停牌或無成交日沿用最後收盤，否則缺一天報價就會空白 days 天、出場規則失效。"""
+    last_close = close.ffill()
+    return last_close, last_close.rolling(days).mean()
+
+
 def load_market(config, root, *, live_rebalance=None, data_root=None, token=None):
     from .market_store import MarketStore
     data = MarketStore(data_root or root)
@@ -110,7 +116,7 @@ def load_market(config, root, *, live_rebalance=None, data_root=None, token=None
 
     r20, r60, r120 = rsi(close, 20), rsi(close, 60), rsi(close, 120)
     r20s = r20.shift(1)
-    ma60 = close.rolling(60).mean()
+    last_close, ma60 = exit_average(close)
     tv20 = tv.rolling(20).mean()
     liq = tv20.gt(tv20.quantile(0.40, axis=1), axis=0)
 
@@ -119,7 +125,7 @@ def load_market(config, root, *, live_rebalance=None, data_root=None, token=None
     rally   = (r20.pct_change(3, fill_method=None) > 0.02).shift(1)
     stuck   = ((r20 > 75).rolling(3).sum() == 3).shift(1)
     buyA = long_up & mid_ok & rally & stuck & roe_ok & liq.shift(1).fillna(True) & ~still_innovation(close.index, close.columns)
-    sellA = (close.shift(1) < ma60.shift(1)) | buyA.shift(80).fillna(False)
+    sellA = (last_close.shift(1) < ma60.shift(1)) | buyA.shift(80).fillna(False)
     targetA = buyA.hold_until(sellA)
 
     # Retain inert context fields for cached data compatibility only.

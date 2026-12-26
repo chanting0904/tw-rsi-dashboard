@@ -59,7 +59,7 @@ SR_TOP, SR_BOT, SR_HI, SR_LO, SR_CAP = 0.7, 0.3, 1.5, 0.5, 24
 def load_adx_market(M, config):
     """以 ADX 弱趨勢出場重建 targetA；找不到錨點就直接失敗。"""
     src = inspect.getsource(M.load_market)
-    b = 'sellA = (close.shift(1) < ma60.shift(1)) | buyA.shift(80).fillna(False)'
+    b = 'sellA = (last_close.shift(1) < ma60.shift(1)) | buyA.shift(80).fillna(False)'
     if src.count(b) != 1:
         raise SystemExit("引擎出場條件程式已變更，影子紀錄需更新：" + b)
     src = src.replace(b, b + f"""
@@ -68,7 +68,7 @@ def load_adx_market(M, config):
     _w = lambda x: x.ewm(alpha=1/{ADX_N}, min_periods={ADX_N}, adjust=False).mean()
     _atr = _w(tr); _pdi = 100*_w(_pdm)/_atr; _mdi = 100*_w(_mdm)/_atr
     _adx = _w(100*(_pdi-_mdi).abs()/(_pdi+_mdi))
-    _weak = ((_adx.shift(1) < {ADX_TH}) & ((close.rolling({ADX_MA}).mean() - close).shift(1) > _tol.shift(1))).fillna(False)
+    _weak = ((_adx.shift(1) < {ADX_TH}) & ((last_close.rolling({ADX_MA}).mean() - last_close).shift(1) > _tol.shift(1))).fillna(False)
     globals()['_ADX_WEAK'] = _weak
     sellA = sellA | _weak""")
     ns = dict(M.__dict__)

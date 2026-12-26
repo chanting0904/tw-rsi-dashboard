@@ -17,6 +17,17 @@ from test_accounting import sample_context
 import test_pipeline
 
 
+class ExitAverageTests(unittest.TestCase):
+    def test_one_missing_quote_does_not_disable_the_exit(self):
+        from v5_engine.market import exit_average
+        close = pd.DataFrame({'halt': [100.] * 70 + [None] + [80.] * 5, 'new': [None] * 40 + [50.] * 36})
+        last, average = exit_average(close)
+        below = last < average
+        self.assertFalse(below['halt'].iloc[:71].any())
+        self.assertTrue(below['halt'].iloc[71:].all())
+        self.assertTrue(average['new'].isna().all())      # 上市未滿 60 天仍沒有均線
+
+
 class FeeTests(unittest.TestCase):
     def test_user_rates_and_taxes(self):
         self.assertAlmostEqual(order_cost(10000,'BUY')['fee'],3)

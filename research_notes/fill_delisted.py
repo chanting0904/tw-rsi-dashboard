@@ -68,7 +68,7 @@ def missing(P, both_absent=False):
     price = ((rsi(c, 120) > 55) & (rsi(c, 60) < 75) & (r20.pct_change(3, fill_method=None) > .02) & ((r20 > 75).rolling(3).sum() == 3)
              & tv.gt(tv.quantile(.4, axis=1), axis=0)).shift(1).fillna(False).astype(bool)
     buy = (price & add & (weekly('pe', 'a', idx, codes) > 0)).to_numpy()
-    sell = (c.shift(1) < c.rolling(60).mean().shift(1)).to_numpy() | np.vstack([np.zeros((80, buy.shape[1]), bool), buy[:-80]])
+    sell = (c.ffill().shift(1) < c.ffill().rolling(60).mean().shift(1)).to_numpy() | np.vstack([np.zeros((80, buy.shape[1]), bool), buy[:-80]])
     out, cur, ok = np.zeros_like(buy), np.zeros(buy.shape[1], bool), add.to_numpy()
     for t in range(len(out)):
         cur = (cur | buy[t]) & ~sell[t]

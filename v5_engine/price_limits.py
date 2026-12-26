@@ -28,22 +28,44 @@ def limit_prices(reference, day):
     return np.floor(upper / up_tick + 1e-6) * up_tick, np.ceil(lower / down_tick - 1e-6) * down_tick
 
 
-def at_limit(price, change, day):
-    """price 為當日實際股價、change 為還原報酬；回傳（是否漲停, 是否跌停）。"""
+def at_limit(price, change, day, resumed=False):
+    """price 為當日實際股價、change 為還原報酬；回傳（是否漲停, 是否跌停）。
+
+    resumed：前一日沒有報價、改以最後報價當參考價。若股價超出算出的漲跌停價一檔以上，
+    代表真正的參考價不同（例如停牌期間另有調整），不判為漲跌停。
+    """
     price, change = np.asarray(price, dtype=float), np.asarray(change, dtype=float)
     with np.errstate(invalid='ignore', divide='ignore'):
         upper, lower = limit_prices(price / (1 + change), day)
         # 股價沒動就不可能漲跌停（極低價股的捨入會讓漲停價等於參考價）。
-        return (change > 0) & (price >= upper - 1e-6), (change < 0) & (price <= lower + 1e-6)
+        up, down = (change > 0) & (price >= upper - 1e-6), (change < 0) & (price <= lower + 1e-6)
+        return (up & ~(resumed & (price > upper + tick_size(upper, day) + 1e-6)),
+                down & ~(resumed & (price < lower - tick_size(lower, day) - 1e-6)))
 
 
 def limit_flags(price, adjusted):
-    """每日每檔是否收在漲停／跌停；前一日沒有報價者視為未達。"""
-    changes = adjusted.pct_change(fill_method=None)
+    """每日每檔是否收在漲停／跌停；前一日沒有報價時改用最後一次報價，從未有報價者視為未達。"""
+    prior = adjusted.ffill().shift(1)
+    changes = adjusted / prior - 1
+    resumed = adjusted.shift(1).isna().to_numpy()
     raw = price.reindex(index=changes.index, columns=changes.columns).to_numpy(dtype=float)
     values = changes.to_numpy(dtype=float)
     up, down = np.zeros(values.shape, bool), np.zeros(values.shape, bool)
     for i, day in enumerate(changes.index):
-        up[i], down[i] = at_limit(raw[i], values[i], day)
+        up[i], down[i] = at_limit(raw[i], values[i], day, resumed[i])
     return (pd.DataFrame(up, index=changes.index, columns=changes.columns),
             pd.DataFrame(down, index=changes.index, columns=changes.columns))
+
+
+def limit_state(price, adjusted, code, day):
+    """單一股票單日的（是否漲停, 是否跌停）；與 limit_flags 同一規則。"""
+    if code not in adjusted.columns or code not in price.columns or day not in adjusted.index:
+        return False, False
+    row = adjusted.index.get_loc(day)
+    series = adjusted[code]
+    last = series.iloc[:row].last_valid_index()
+    now, raw = series.iloc[row], price[code].get(day)
+    if last is None or not now > 0 or raw is None or not raw > 0 or not series[last] > 0:
+        return False, False
+    up, down = at_limit(raw, now / series[last] - 1, day, last != adjusted.index[row - 1])
+    return bool(up), bool(down)
