@@ -249,7 +249,7 @@ __DASHBOARD_CSS__
     <h2>總資金（持股市值＋現金）</h2>
     <div class="capbar">
       <label for="cap-previous">上週總資金</label><input type="number" id="cap-previous" min="10000" max="1000000000000" step="1" placeholder="有紀錄可留空">
-      <label for="cap">本週總資金</label><input type="number" id="cap" min="10000" step="10000" placeholder="輸入本週總資金">
+      <label for="cap">本週總資金</label><input type="number" id="cap" min="10000" step="10000" placeholder="輸入本週總資金" title="請填資料基準日收盤的總資產">
       <button id="cap-apply">計算本週買賣</button>
       <button id="cap-reset" class="ghost">重新設定</button>
     </div>
@@ -258,12 +258,12 @@ __DASHBOARD_CSS__
       <div id="addback-help" class="note"></div>
       <div id="addback-note" class="note" role="status"></div>
     </div>
-    <details class="capital-explanation"><summary>資金怎麼填？調倉規則說明</summary><div class="note">只靠總資金無法反推你的真實股數，第一次請在下方輸入實際持股（上週可留空），之後同一台瀏覽器會自動接續上週調整後的股數，與上週總資金填多少無關。兩週金額都由你手動輸入，均指「股票市值＋現金」，不是累計投入。續抱股原則上不動；退出、新買、100%差距門檻及90～95%倉位修復才調整。不需輸入交割款。回測已採用相同防買回調倉規則；績效以固定初始資金複利計算，不包含你個人的加減資金。<br>下方「買賣清單」才是兩週資金試算結果；展開的模型資料是參考，不是個人下單清單。</div></details>
+    <details class="capital-explanation"><summary>資金怎麼填？調倉規則說明</summary><div class="note">只靠總資金無法反推你的真實股數，第一次請在下方輸入實際持股（上週可留空），之後同一台瀏覽器會自動接續上週調整後的股數，與上週總資金填多少無關。兩週金額都由你手動輸入，均指「股票市值＋現金」，不是累計投入。<b>本週總資金請填資料基準日收盤時的總資產；調倉後要補未成交的部分時，維持原本的金額，不要改填現在的總資產。</b>同一週可以用不同金額試算；決定下單後請在那份清單按「我照這份下單」，下週就會接續那份的股數。續抱股原則上不動；退出、新買、100%差距門檻及90～95%倉位修復才調整。不需輸入交割款。回測已採用相同防買回調倉規則；績效以固定初始資金複利計算，不包含你個人的加減資金。<br>下方「買賣清單」才是兩週資金試算結果；展開的模型資料是參考，不是個人下單清單。</div></details>
     <div id="cap-storage-note" class="note" role="status"></div>
 
   </section>
 
-  <section class="orders-panel"><div class="orders-heading"><h2>本週理論買賣清單</h2><span>琥珀色為減碼，綠色為全部賣出</span></div><div id="weekly-capital-error" class="note" role="status">請輸入兩週總資金，再按「計算本週買賣」。</div><div id="weekly-capital-results" hidden><div id="weekly-capital-summary" class="note"></div><div id="weekly-capital-basis" class="note basis-note"></div><div class="orders-actions"><button id="weekly-capital-copy" class="ghost">複製買賣清單</button><button id="weekly-capital-tg" class="ghost">存到 Telegram</button><button id="weekly-capital-backup" class="ghost">複製備份碼</button><span id="weekly-capital-copy-note" class="note"></span></div><div id="weekly-capital-table"></div></div><details class="backup-import"><summary>換電腦或手機？貼上備份碼</summary><textarea id="weekly-capital-import-text" rows="3" placeholder="貼上 Telegram 裡的整段訊息，或「V5備份1:」開頭的備份碼"></textarea><button id="weekly-capital-import" class="ghost">匯入備份</button><div id="weekly-capital-import-note" class="note"></div></details><button id="weekly-capital-clear" class="ghost clear-records">清除理論股數紀錄</button></section>
+  <section class="orders-panel"><div class="orders-heading"><h2>本週理論買賣清單</h2><span>琥珀色為減碼，綠色為全部賣出</span></div><div id="weekly-capital-error" class="note" role="status">請輸入兩週總資金，再按「計算本週買賣」。</div><div id="weekly-capital-results" hidden><div id="weekly-capital-summary" class="note"></div><div id="weekly-capital-basis" class="note basis-note"></div><div class="orders-actions"><button id="weekly-capital-ordered">我照這份下單</button><button id="weekly-capital-copy" class="ghost">複製買賣清單</button><button id="weekly-capital-tg" class="ghost">存到 Telegram</button><button id="weekly-capital-backup" class="ghost">複製備份碼</button><span id="weekly-capital-copy-note" class="note"></span></div><div id="weekly-capital-table"></div></div><details class="backup-import"><summary>換電腦或手機？貼上備份碼</summary><textarea id="weekly-capital-import-text" rows="3" placeholder="貼上 Telegram 裡的整段訊息，或「V5備份1:」開頭的備份碼"></textarea><button id="weekly-capital-import" class="ghost">匯入備份</button><div id="weekly-capital-import-note" class="note"></div></details><button id="weekly-capital-clear" class="ghost clear-records">清除理論股數紀錄</button></section>
   <section>
     <details id="order-planner"><summary>輸入實際持股：買賣清單改用你的真實股數計算（建議）</summary>
       <div class="note">每行輸入「股票代號 股數」或「名稱 股數」，例如 2033 100 或 大世科 71；單位是股，不是張。目前沒有持股請填「空手」。<b>請輸入完整、已可交易的持股；待領配股不要算入。</b>按「計算」後會記在這台裝置的瀏覽器，下次打開自動帶入；不會上傳或寫回模擬持倉，按「清除當次資料」即刪除。</div>
@@ -272,7 +272,7 @@ __DASHBOARD_CSS__
         <label for="order-mode">委託價格</label><select id="order-mode"><option value="stress">買進＋10%／賣出－10%估算</option><option value="reference">依頁面基準行情</option></select>
         <button id="order-calc">用實際持股計算</button><button id="order-clear" class="ghost">清除當次資料</button>
       </div>
-    <div class="note"><b>如果有未成交，或實際股數與理論不同，請輸入全部券商持股；按下計算後，上方買賣清單也會一起改用實際股數。</b><br>輸入一次即可：若全部照清單成交，下週同一台瀏覽器會自動接續；有未成交時再回來更新。<b>「建議掛單限價」</b>是基準收盤價買進＋1%、賣出－1%：研究顯示買進每多 0.5% 滑價，年化約少 10 點，所以不要直接用 ±10% 的價格掛單；限價較緊時可能部分或全部不成交，未成交的部分依規則下週補單。<b>「資金試算價」</b>只用來預留買進資金，可逐檔修改；±10% 只是資金壓力試算，<b>不是當日官方漲跌停價，也不保證成交</b>；除權息等情況會改變基準。掛單請以券商顯示的有效價格為準。<br>行情及交易狀態都有各自基準日，委託前請再確認當日狀態。只依上方輸入的總資金核對整份調倉是否超支，不需另填現金。請先填上方本週總資金；這裡與上方清單是同一份目標。資金檢查以清單全數成交為前提。</div>
+    <div class="note"><b>如果有未成交，或實際股數與理論不同，請輸入全部券商持股；按下計算後，上方買賣清單也會一起改用實際股數。</b><br>輸入一次即可：若全部照清單成交，下週同一台瀏覽器會自動接續；有未成交時再回來更新（本週總資金維持原本的金額）。<b>「建議掛單限價」</b>是基準收盤價買進＋1%、賣出－1%：研究顯示買進每多 0.5% 滑價，年化約少 10 點，所以不要直接用 ±10% 的價格掛單；限價較緊時可能部分或全部不成交，未成交的部分依規則下週補單。<b>「資金試算價」</b>只用來預留買進資金，可逐檔修改；±10% 只是資金壓力試算，<b>不是當日官方漲跌停價，也不保證成交</b>；除權息等情況會改變基準。掛單請以券商顯示的有效價格為準。<br>行情及交易狀態都有各自基準日，委託前請再確認當日狀態。只依上方輸入的總資金核對整份調倉是否超支，不需另填現金。請先填上方本週總資金；這裡與上方清單是同一份目標。資金檢查以清單全數成交為前提。</div>
       <div id="order-error" class="note" role="alert"></div>
       <div id="order-results" hidden><div id="order-summary" class="note" role="status"></div><div class="order-controls"><button id="order-copy" class="ghost">複製買賣清單</button><span id="order-copy-note" class="note"></span></div><div style="overflow-x:auto"><table id="order-table"></table></div></div>
     </details>

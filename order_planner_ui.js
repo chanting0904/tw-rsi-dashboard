@@ -14,7 +14,8 @@
       if(c&&c.week!==data.rebal_date){
         // 留著的是上次調倉「前」的股數，不能當成現在庫存；改帶入上週調整後的持股供核對。
         oldWeek=true;$('order-holdings').value='';
-        const week=JSON.parse(localStorage.getItem('v4_weekly_capital_snapshots_v1')||'{}')[c.week],list=week?.byCapital||[],last=list.filter(x=>x.actual).pop()||list[list.length-1];
+        const week=JSON.parse(localStorage.getItem('v4_weekly_capital_snapshots_v1')||'{}')[c.week],list=(week?.byCapital||[]).filter(x=>Array.isArray(x?.holdings)),{entry:last}=root.weeklyCarriedChoices(list,NaN);
+        // 上週試算過多個金額又沒標記下單的是哪份時，不代填，避免把試算當成庫存。
         if(c.week===data.previous_capital_signal?.rebalance_date&&Array.isArray(last?.holdings))$('order-holdings').value=last.holdings.map(h=>h.code+' '+h.shares).join('\n');
       }}catch(_){}
     function confirmTyped(){

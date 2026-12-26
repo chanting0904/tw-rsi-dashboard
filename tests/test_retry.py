@@ -50,8 +50,13 @@ class RetryTests(unittest.TestCase):
         signal = {'rebalance_date': '2026-10-16', 'actions': []}
         ready = {'state': 'ready', 'rebalance_date': '2026-10-16', 'canonical_hash': fingerprint(signal)}
         with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / 'weekly_status.json'
-            (Path(folder) / 'latest_signals.json').write_text(json.dumps(signal), encoding='utf-8')
+            output = Path(folder) / 'output'
+            output.mkdir()
+            path = output / 'weekly_status.json'
+            page = lambda day, code: (Path(folder) / 'index.html').write_text(
+                'const DATA = ' + json.dumps({'rebal_date': day, 'canonical_hash': code}) + ';', encoding='utf-8')
+            page('2026-10-16', ready['canonical_hash'])
+            (output / 'latest_signals.json').write_text(json.dumps(signal), encoding='utf-8')
             for today in (day, later):
                 for state in ('running', 'retrying', 'failed'):
                     path.write_text(json.dumps(ready), encoding='utf-8')
@@ -61,6 +66,12 @@ class RetryTests(unittest.TestCase):
             for stale in ({**ready, 'rebalance_date': '2026-10-08'}, {**ready, 'canonical_hash': 'other'}, {**ready, 'state': 'running'}):
                 path.write_text(json.dumps(stale), encoding='utf-8')
                 self.assertEqual(write_status('failed', today=later, path=path, holidays=set())['state'], 'failed')
+
+            # 訊號算好、但網頁重建失敗：頁面仍是上一期，不可留下「已完成」。
+            page('2026-10-08', 'previous')
+            for state in ('retrying', 'failed'):
+                path.write_text(json.dumps(ready), encoding='utf-8')
+                self.assertEqual(write_status(state, today=later, path=path, holidays=set())['state'], state)
 
     def test_plan_step_times_out_before_the_whole_job(self):
         workflow = (Path(__file__).resolve().parents[1] / '.github/workflows/update_pages.yml').read_text(encoding='utf-8')

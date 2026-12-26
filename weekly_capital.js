@@ -48,7 +48,9 @@
     const actions=new Map();
     for(const a of current.actions||[]){if(actions.has(a.stock_code))throw Error('本週模型股票代號重複。');actions.set(a.stock_code,a);}
     const writtenOff=new Set((current.restricted_assets||[]).filter(a=>a.policy==='zero'&&a.book_value===0).map(a=>String(a.code)));
-    const priorPending=(snapshot?.pendingHoldings||previous.pending_assets||[]).map(x=>({...x,shares:Number(x.shares)}));
+    // 沒有自己的紀錄時，待領配股和持股一樣按本金比例推算，不可直接用模型的股數。
+    const pendingScale=previousCapital/Number(previous.capital_basis||previous.portfolio_value||previousCapital);
+    const priorPending=snapshot?.pendingHoldings?snapshot.pendingHoldings.map(x=>({...x,shares:Number(x.shares)})):(previous.pending_assets||[]).map(x=>({...x,shares:Math.floor(Number(x.shares)*pendingScale+1e-8)}));
     const pendingKey=x=>String(x.code)+'|'+x.ex_date;
     const currentPending=new Set((current.pending_assets||[]).map(pendingKey));
     const releaseKeys=new Set((current.stock_deliveries||[]).map(pendingKey));

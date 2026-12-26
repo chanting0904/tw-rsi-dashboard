@@ -247,3 +247,5 @@ tr.is-reduction td{background:rgba(var(--warn-rgb),.06)}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 @media(prefers-contrast:more){:root{--dim:#dbe4f2;--line:rgba(200,215,245,.4)}}
+#weekly-capital-summary{color:#ffca78;font-weight:600}
+#weekly-capital-summary:empty{display:none}

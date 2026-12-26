@@ -43,12 +43,16 @@ def write_status(state, *, stage='signal', attempt=1, max_attempts=3,
 
 
 def already_published(destination, expected):
+    """狀態、訊號與網頁內容三者都是同一期計畫才算已發布；訊號算好但網頁重建失敗時不算。"""
+    from publication_check import embedded_data
     try:
+        page = embedded_data((destination.parent.parent / 'index.html').read_text(encoding='utf-8'))
         status = json.loads(destination.read_text(encoding='utf-8'))
         signal = json.loads((destination.parent / 'latest_signals.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return False
-    return (status.get('state') == 'ready' and status.get('rebalance_date') == expected.isoformat()
+    return (status.get('state') == 'ready' and page.get('rebal_date') == expected.isoformat()
+            and page.get('canonical_hash') == status.get('canonical_hash') and status.get('rebalance_date') == expected.isoformat()
             and signal.get('rebalance_date') == expected.isoformat()
             and status.get('canonical_hash') == fingerprint(signal))
 

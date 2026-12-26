@@ -73,8 +73,11 @@ test('same week reopens with both remembered amounts',()=>{
  assert.equal(f.$('cap-previous').value,'110115');assert.equal(f.$('cap').value,'118660');assert.match(f.$('weekly-capital-error').textContent,/已帶入/);
 });
 test('new week carries last week amount and leaves this week blank',()=>{
- const f=fixture({data:weekData(),stored:JSON.stringify({'2026-10-08':{byCapital:[{rebalance_date:'2026-10-08',capital:100000,holdings:[]},{rebalance_date:'2026-10-08',capital:118660,holdings:[]}]}})});
+ const f=fixture({data:weekData(),stored:JSON.stringify({'2026-10-08':{byCapital:[{rebalance_date:'2026-10-08',capital:118660,holdings:[]}]}})});
  assert.equal(f.$('cap-previous').value,'118660');assert.equal(f.$('cap').value,'');
+ // 試算過多個金額、分不出哪個是真單時不代填。
+ const two=fixture({data:weekData(),stored:JSON.stringify({'2026-10-08':{byCapital:[{rebalance_date:'2026-10-08',capital:100000,holdings:[{code:'1101',shares:10}]},{rebalance_date:'2026-10-08',capital:118660,holdings:[{code:'1101',shares:12}]}]}})});
+ assert.equal(two.$('cap-previous').value,'');assert.match(two.$('weekly-capital-error').textContent,/實際下單的那個金額/);
 });
 test('nothing remembered leaves both fields blank, and a calculation remembers last week amount',()=>{
  const f=fixture();assert.equal(f.$('cap-previous').value,'');assert.equal(f.$('cap').value,'');
@@ -191,7 +194,7 @@ test('next week the holdings box shows post-trade shares, never the old pre-trad
   v4_weekly_capital_snapshots_v1:JSON.stringify({'2026-10-16':{byCapital:[{capital:1,actual:true,holdings:[{code:'1102',shares:46}]}]}})};
  const elements={},make=()=>({value:'',textContent:'',hidden:false,listeners:{},addEventListener(k,v){this.listeners[k]=v;}}),$=id=>elements[id]??=make();
  const scope={document:{getElementById:$},localStorage:{getItem:k=>stored[k]??null,setItem(){},removeItem(){}},OrderPlanner:require('../order_planner.js')};
- vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../order_planner_ui.js'),'utf8'),scope);
+ vm.createContext(scope);for(const file of ['weekly_capital_ui.js','order_planner_ui.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'..',file),'utf8'),scope);
  const api=scope.initOrderPlanner({data:{rebal_date:'2026-10-23',previous_capital_signal:{rebalance_date:'2026-10-16'},order_quotes:{}},money:String,getCapital:()=>1,getTargets:()=>null});
  assert.equal($('order-holdings').value,'1102 46');assert.equal(api.getActual(true).stale,true);
 });
