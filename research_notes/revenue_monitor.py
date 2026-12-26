@@ -5,6 +5,9 @@
 前 30% 減後 30% 的等權次日報酬差（百分點），從起始日起相加。不計成本。
 界線以 2009～2025 抽樣定案（80 個交易日）：低於 −1.92 警報；−1.92～−0.08 注意；以上沒有警報。
 4 個月即使真的失效也只有約三成會觸發警報，沒有警報不代表有效；不取代使用者定的切換規則。
+
+另外兩條（2026-12-26 N66 定案）：全部流動性合格股票，前一日收盤可知的訊號，等權次日報酬差（百分點）。
+強勢＝V6 排名分數最強 10% 減全體平均；弱勢出場＝沒有弱勢訊號的減有弱勢訊號的（ADX14<25 且收盤<MA20）。
   python research_notes/revenue_monitor.py 2026-10-02 [結束日]
 """
 import os
@@ -19,6 +22,7 @@ import numpy as np
 import pandas as pd
 
 ALARM, WATCH, DAYS = -1.92, -0.08, 80
+LINES = {'強勢': (-3.41, 0.20), '弱勢出場': (-1.76, 0.86)}   # 警報、注意
 
 
 def spread(start, end=None):
@@ -57,11 +61,46 @@ def spread(start, end=None):
     return pd.Series(out)
 
 
+def momentum_spreads(start, end=None):
+    """強勢與弱勢出場的每日強弱差（百分點），索引為報酬實現日。定義同 N66。"""
+    import shadow_revenue as SH
+    import v5_engine.market as M
+    from v5_engine.config import StrategyConfig
+    from v5_engine.market_store import MarketStore
+    ctx, weak = SH.load_adx_market(M, StrategyConfig())
+    idx, codes = ctx.close.index, ctx.close.columns
+    num = lambda x: x.reindex(index=idx, columns=codes).apply(pd.to_numeric, errors='coerce')
+    c, value = num(ctx.adjusted_close), num(MarketStore('.').get('price:成交金額')).rolling(20).mean()
+    liquid = (value.gt(value.quantile(.4, axis=1), axis=0) & num(ctx.close).notna()).shift(1, fill_value=False).to_numpy()
+    ret = c.pct_change(fill_method=None).to_numpy(float) * 100
+    ok = liquid & (np.abs(ret) <= 11)
+    d, ewm = c.diff(), lambda x: x.ewm(alpha=1 / 20, min_periods=20, adjust=False).mean()
+    rsi = 100 - 100 / (1 + ewm(d.clip(lower=0)) / ewm((-d).clip(lower=0)))
+    score = rsi.ewm(span=5, adjust=False).mean().shift(1).to_numpy()
+    pct = pd.DataFrame(np.where(ok & np.isfinite(score), score, np.nan)).rank(axis=1, pct=True).to_numpy()
+    weak = weak.reindex(index=idx, columns=codes).fillna(False).to_numpy(bool)
+
+    def mean(mask):
+        mask = mask & ok
+        n = mask.sum(axis=1)
+        return np.where(n >= 20, np.where(mask, ret, 0).sum(axis=1) / np.maximum(n, 1), np.nan)
+    out = pd.DataFrame({'強勢': mean(pct > .9) - mean(np.isfinite(pct)), '弱勢出場': mean(~weak) - mean(weak)}, idx)
+    out = out[(out.index >= pd.Timestamp(start)) & (out.index <= pd.Timestamp(end or idx[-1]))]
+    if out['強勢'].isna().any():
+        raise ValueError('有交易日可用股票不足，資料可能缺漏')
+    return out
+
+
 def main(start, end=None):
-    s = spread(start, end)
+    show('營收加速', spread(start, end), ALARM, WATCH)
+    for name, s in momentum_spreads(start, end).items():
+        show(name, s.dropna(), *LINES[name])
+
+
+def show(name, s, alarm, watch):
     total = s.sum()
-    state = '警報：現象可能失效' if total < ALARM else '注意：偏弱' if total < WATCH else '沒有警報（不代表有效）'
-    print(f'{s.index[0].date()}～{s.index[-1].date()}，{len(s)} 個交易日，累計 {total:+.2f} 百分點 → {state}')
+    state = '警報：現象可能失效' if total < alarm else '注意：偏弱' if total < watch else '沒有警報（不代表有效）'
+    print(f'【{name}】{s.index[0].date()}～{s.index[-1].date()}，{len(s)} 個交易日，累計 {total:+.2f} 百分點 → {state}')
     if abs(len(s) - DAYS) > 5:
         print(f'注意：界線是以 {DAYS} 個交易日定的，目前 {len(s)} 日，判讀只供參考')
 
