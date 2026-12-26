@@ -125,17 +125,18 @@ from weekly_status import sync_ready_status
 _weekly_status = sync_ready_status(SIG, _validation, perf, path=os.path.join(HERE, 'output', 'weekly_status.json'))
 from v5_engine.order_quotes import build_order_quotes
 _order_quotes=build_order_quotes(SIG,prices,px_date,read_optional('output/security_status.json'))
-# 第二次處置（全額預收）只做提醒，不影響選股與發布；抓不到時頁面標示「未核對」。
+# 第二次處置與全額交割股（下單先付全額）只做提醒，不影響選股與發布；抓不到時頁面標示「未核對」。
 _prepay_checked=None
 if _order_quotes:
     try:
-        from v5_engine.disposal import fetch_prepay
-        for _code,_flag in fetch_prepay(px_date).items():
-            if _code in _order_quotes:
-                _order_quotes[_code]['prepay']=_flag
+        from v5_engine.disposal import fetch_prepay, fetch_altered
+        for _fetch in (lambda: fetch_prepay(px_date), fetch_altered):
+            for _code,_flag in _fetch().items():
+                if _code in _order_quotes:
+                    _order_quotes[_code]['prepay']=_flag
         _prepay_checked=px_date
     except Exception as _error:
-        print('處置公告抓取失敗，網頁不標示全額預收：',_error)
+        print('處置或全額交割名單抓取失敗，網頁標示為未核對：',_error)
 _previous_model_signal = next((h for h in reversed(history) if h.get('rebalance_date','') < SIG.get('rebalance_date','')), None)
 _previous_capital_signal = _previous_model_signal
 if os.path.exists('output/previous_capital_signal.json'):

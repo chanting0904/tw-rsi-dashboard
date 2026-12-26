@@ -6,6 +6,9 @@ import re
 TWSE_URL = 'https://www.twse.com.tw/rwd/zh/announcement/punish'
 TPEX_URL = 'https://www.tpex.org.tw/www/zh-tw/bulletin/disposal'
 LABEL = '第二次處置（全額預收）'
+TWSE_ALTERED_URL = 'https://openapi.twse.com.tw/v1/exchangeReport/TWT85U'
+TPEX_ALTERED_URL = 'https://www.tpex.org.tw/openapi/v1/tpex_cmode'
+ALTERED_LABEL = '全額交割股'
 
 
 def roc_date(text):
@@ -42,6 +45,22 @@ def active_prepay(entries, day):
             if old is None or e['end'] > old['end']:
                 result[e['code']] = {'label': LABEL, 'start': e['start'], 'end': e['end']}
     return result
+
+
+def fetch_altered(getter=None):
+    """變更交易方法（全額交割）與管理股票：不論有沒有處置，下單都要先付全額，直到交易所公告恢復為止。"""
+    if getter is None:
+        from .official_sources import fetch
+        getter = lambda url, params: json.loads(fetch(url, params))
+    twse, tpex = getter(TWSE_ALTERED_URL, {}), getter(TPEX_ALTERED_URL, {})
+    if not isinstance(twse, list) or not twse or 'Code' not in twse[0]:
+        raise ValueError('TWSE altered-trading list unreadable')
+    if not isinstance(tpex, list) or not tpex or 'AlteredTrading' not in tpex[0]:
+        raise ValueError('TPEx altered-trading list unreadable')
+    yes = lambda row, key: str(row.get(key, '')).strip() in ('Y', 'Ｙ')
+    codes = [str(r['Code']).strip() for r in twse]
+    codes += [str(r['SecuritiesCompanyCode']).strip() for r in tpex if yes(r, 'AlteredTrading') or yes(r, 'ManagedStock')]
+    return {c: {'label': ALTERED_LABEL, 'start': '', 'end': '9999-12-31'} for c in codes if re.fullmatch(r'[1-9]\d{3}', c)}
 
 
 def fetch_prepay(day, getter=None):
