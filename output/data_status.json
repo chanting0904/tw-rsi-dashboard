@@ -1,7 +1,7 @@
 {
  "through": "2026-12-24",
  "historical_through": "2026-10-22",
- "checked_at": "2026-12-26T02:02:21.012798+08:00",
+ "checked_at": "2026-12-26T18:22:07.934708+08:00",
  "sources": [
   {
    "name": "2026-12-24:TWSE",
@@ -39,14 +39,19 @@
    "sha256": "f95300551ce70270a6027319c982b4fd49ccc055fc89589e0a35f113d99f67a7"
   },
   {
+   "name": "parvalue:TPEx",
+   "source": "https://www.tpex.org.tw/www/zh-tw/bulletin/pvChgRslt",
+   "sha256": "bb219d66b234a2a6b2e726fe3a2b09fa7519926cd26bd5ac521b84d28d14f75d"
+  },
+  {
    "name": "ann:sii",
    "source": "https://mopsov.twse.com.tw/mops/web/ajax_t108sb27",
-   "sha256": "1c19562594ade8453c07c99515b8661d44266ee9641dea874f0b74601f5c3cde"
+   "sha256": "6d9216666f1619f2d16245d8ae1fe3f8d2f2fc3bd70be3e41148adedc833e210"
   },
   {
    "name": "ann:otc",
    "source": "https://mopsov.twse.com.tw/mops/web/ajax_t108sb27",
-   "sha256": "997115fd16e315f9c59b9e997cecef9ae4a0fcf2af488a22524cbdd1b7f3565d"
+   "sha256": "856694dc9b7b3c21a3f763087b20e480a1901b54ed67417b4d42b35de0d4ea63"
   }
  ],
  "financial_period": "2026Q3",
