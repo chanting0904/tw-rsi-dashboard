@@ -8,6 +8,8 @@
 
 另外兩條（2026-12-26 N66 定案）：全部流動性合格股票，前一日收盤可知的訊號，等權次日報酬差（百分點）。
 強勢＝V6 排名分數最強 10% 減全體平均；弱勢出場＝沒有弱勢訊號的減有弱勢訊號的（ADX14<25 且收盤<MA20）。
+名單內排名（2026-12-26 N125 定案）＝當天 V6 名單排名前 10 檔減其餘，名單不到 15 檔的日子不算。
+這條雜訊很大：真的失效時 4 個月內只有約 17% 會警報，有效時也有約 6% 誤觸，只供參考。
   python research_notes/revenue_monitor.py 2026-10-02 [結束日]
 """
 import os
@@ -22,8 +24,8 @@ import numpy as np
 import pandas as pd
 
 ALARM, WATCH, DAYS = -1.92, -0.08, 80
-SWING = {'營收加速': (0.30, -0.64, 0.32), '強勢': (0.66, -1.05, -0.02), '弱勢出場': (0.34, -0.53, 0.38)}   # 2015-06～2025：每日標準差；80 日 t 值的 2.5%、10% 分位（N112）
-LINES = {'強勢': (-3.41, 0.20), '弱勢出場': (-1.76, 0.86)}   # 警報、注意
+SWING = {'營收加速': (0.30, -0.64, 0.32), '強勢': (0.66, -1.05, -0.02), '弱勢出場': (0.34, -0.53, 0.38), '名單內排名': (1.37, -0.84, -0.38)}   # 2015-06～2025：每日標準差；80 日 t 值的 2.5%、10% 分位（N112）
+LINES = {'強勢': (-3.41, 0.20), '弱勢出場': (-1.76, 0.86), '名單內排名': (-10.43, -7.33)}   # 警報、注意
 
 
 def check_data(start, end=None):
@@ -80,7 +82,7 @@ def spread(start, end=None):
 
 
 def momentum_spreads(start, end=None):
-    """強勢與弱勢出場的每日強弱差（百分點），索引為報酬實現日。定義同 N66。"""
+    """強勢、弱勢出場（N66）與名單內排名（N125）的每日強弱差（百分點），索引為報酬實現日。"""
     import shadow_revenue as SH
     import v5_engine.market as M
     from v5_engine.config import StrategyConfig
@@ -102,7 +104,19 @@ def momentum_spreads(start, end=None):
         mask = mask & ok
         n = mask.sum(axis=1)
         return np.where(n >= 20, np.where(mask, ret, 0).sum(axis=1) / np.maximum(n, 1), np.nan)
-    out = pd.DataFrame({'強勢': mean(pct > .9) - mean(np.isfinite(pct)), '弱勢出場': mean(~weak) - mean(weak)}, idx)
+    v6 = M.load_market(StrategyConfig(), '.')   # 純 V6 名單；上面的 ctx 已套弱勢出場，不能拿來算名單內排名
+    held = (v6.targetA.reindex(index=idx, columns=codes).fillna(False).astype(bool)
+            & v6.cap_ok.reindex(index=idx, columns=codes).fillna(True).astype(bool)).to_numpy()
+    clean = np.where(np.abs(ret) <= 11, ret, np.nan)
+
+    def inside(t):
+        j = np.flatnonzero(held[t] & np.isfinite(clean[t]) & np.isfinite(score[t]))
+        if len(j) < 15:
+            return np.nan
+        j = j[np.argsort(-score[t, j], kind='stable')]
+        return clean[t, j[:10]].mean() - clean[t, j[10:]].mean()
+    out = pd.DataFrame({'強勢': mean(pct > .9) - mean(np.isfinite(pct)), '弱勢出場': mean(~weak) - mean(weak),
+                        '名單內排名': [inside(t) for t in range(len(idx))]}, idx)
     out = out[(out.index >= pd.Timestamp(start)) & (out.index <= pd.Timestamp(end or idx[-1]))]
     if out['強勢'].isna().any():
         raise ValueError('有交易日可用股票不足，資料可能缺漏')
@@ -113,7 +127,11 @@ def main(start, end=None):
     check_data(start, end)
     show('營收加速', spread(start, end), ALARM, WATCH)
     for name, s in momentum_spreads(start, end).items():
-        show(name, s.dropna(), *LINES[name])
+        s = s.dropna()
+        if len(s) < 20:
+            print(f'【{name}】可計算的交易日只有 {len(s)} 天，太少，不判讀')
+            continue
+        show(name, s, *LINES[name])
 
 
 def show(name, s, alarm, watch):
