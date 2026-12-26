@@ -82,7 +82,12 @@ class BindingTests(unittest.TestCase):
             def render():
                 r=subprocess.run([sys.executable,'-X','utf8',str(tmp/'update_data.py')],env=env,capture_output=True,text=True,encoding='utf-8')
                 self.assertEqual(r.returncode,0,r.stderr);return embedded_data((tmp/'index.html').read_text(encoding='utf-8'))
+            official=ROOT/'output/weekly_status.json';before=official.read_bytes()
+            (tmp/'output/weekly_status.json').write_text(json.dumps({'state':'ready','rebalance_date':signal['rebalance_date'],'canonical_hash':'old'}),encoding='utf-8')
             self.assertTrue(render()['sig_validated'])
+            # 在別的資料夾產生網頁，只能更新那個資料夾的狀態檔，不可改到正式檔。
+            self.assertEqual(official.read_bytes(),before)
+            self.assertNotEqual(json.loads((tmp/'output/weekly_status.json').read_text(encoding='utf-8'))['canonical_hash'],'old')
             signal['cash']+=1;(tmp/'output/latest_signals.json').write_text(json.dumps(signal),encoding='utf-8')
             self.assertFalse(render()['sig_validated'])
 

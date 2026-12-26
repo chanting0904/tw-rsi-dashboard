@@ -122,7 +122,7 @@ def read_optional(path):
 _calendar = read_optional('holidays.json')
 _validation = read_optional('output/validation_log.json')
 from weekly_status import sync_ready_status
-_weekly_status = sync_ready_status(SIG, _validation, perf)
+_weekly_status = sync_ready_status(SIG, _validation, perf, path=os.path.join(HERE, 'output', 'weekly_status.json'))
 from v5_engine.order_quotes import build_order_quotes
 _order_quotes=build_order_quotes(SIG,prices,px_date,read_optional('output/security_status.json'))
 # 第二次處置（全額預收）只做提醒，不影響選股與發布；抓不到時頁面標示「未核對」。
