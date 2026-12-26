@@ -86,10 +86,6 @@ test('holdings exceeding entered total capital are rejected as inconsistent',()=
  const r=planOrders({targets:[{code:'2033',quantity:10}],holdings:parseHoldings('2033 100'),quotes,capital:100});
  assert.ok(r.netCash<0);assert.equal(r.withinCapital,false);assert.throws(()=>planOrders({targets:[],holdings:[],capital:-1}));
 });
-test('full cash delivery stocks without an end date are always flagged on buys',()=>{
- const q={'3664':{price:100,tradable:true,prepay:{label:'全額交割股',start:'',end:'9999-12-31'}}};
- const r=planOrders({targets:[{code:'3664',quantity:10}],holdings:[],quotes:q,capital:100000});assert.equal(r.rows[0].prepay.label,'全額交割股');assert.ok(r.prepayCost>=1000);
-});
 test('full-prepay disposal flags only active buys and sums their cost',()=>{
  const q={'2033':{price:100,tradable:true,prepay:{label:'第二次處置（全額預收）',start:'2026-12-04',end:'2026-12-17'}},'1101':{price:50,tradable:true,prepay:{label:'x',start:'2026-11-01',end:'2026-11-10'}}};
  const r=planOrders({targets:[{code:'2033',quantity:10},{code:'1101',quantity:10}],holdings:[],quotes:q,stress:false,tradeDate:'2026-12-11'});

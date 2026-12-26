@@ -62,14 +62,14 @@
             input.addEventListener('change',()=>{prices[row.code]=input.value===''?null:Number(input.value);render();});cell.appendChild(input);
           }else cell.textContent='—';
           const note=document.createElement('div');note.className='note';note.textContent='行情 '+(row.price_date||'缺漏')+'｜狀態核對 '+(row.status_date||'缺漏');cell.appendChild(note);
-          if(row.prepay){const flag=document.createElement('div');flag.className='note';flag.style.color='#ffca78';flag.textContent='⚠ '+row.prepay.label+(row.prepay.start?'（'+row.prepay.start+'～'+row.prepay.end+'）':'')+'：下單即扣全額';cell.appendChild(flag);}
+          if(row.prepay){const flag=document.createElement('div');flag.className='note';flag.style.color='#ffca78';flag.textContent='⚠ '+row.prepay.label+'（'+row.prepay.start+'～'+row.prepay.end+'）：下單即扣全額';cell.appendChild(flag);}
           tr.insertCell().textContent=row.issues.length?row.issues.join('；'):row.side==='BUY'?money(row.amount+row.fee):row.side==='SELL'?money(row.amount-row.fee):'—';
         }
         const summary=$('order-summary');summary.className='note';
         const text=['買單預留金額（含費用）：'+money(plan.buyCost),'賣單全成交後預估淨收入：'+money(plan.sellNet)];
         const prepayRows=plan.rows.filter(r=>r.prepay);
-        if(prepayRows.length)text.push('⚠ '+prepayRows.map(r=>r.code+' '+r.name).join('、')+' 屬於下單就要先付全額的股票（第二次處置或全額交割）：下單時交割帳戶就要有約 '+money(plan.prepayCost)+'（依上表委託價），當天賣股的錢不能抵；請先確認券商是否接受這類股票的盤後零股預約單。');
-        else if(data.order_quotes&&Object.keys(data.order_quotes).length&&!data.prepay_checked)text.push('本週處置與全額交割名單未核對成功，請自行確認買進股票是否為全額預收。');
+        if(prepayRows.length)text.push('⚠ '+prepayRows.map(r=>r.code+' '+r.name).join('、')+' 為第二次處置（全額預收）：下單時交割帳戶就要有約 '+money(plan.prepayCost)+'（依上表委託價），當天賣股的錢不能抵；請先確認券商是否接受這類股票的盤後零股預約單。');
+        else if(data.order_quotes&&Object.keys(data.order_quotes).length&&!data.prepay_checked)text.push('本週處置公告未核對成功，請自行確認買進股票是否為全額預收。');
         if(!plan.complete){text.push('有缺價或交易狀態未確認的項目，上述僅為已可估項目的小計；整份資金檢查尚未通過。');summary.className='warnbox';}
         else if(!plan.budgetComplete){text.push('部分現有持股缺少行情，無法核對總資金；請等待報價補齊。');summary.className='warnbox';}
         else{
