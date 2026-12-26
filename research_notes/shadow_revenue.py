@@ -262,9 +262,34 @@ def patch_engine():
     return E, SIM
 
 
+# 收盤後才開始計的起點（10/2 收盤成交、11-23 與 12-21 盤中或收盤後登記）以當天收盤為基準；
+# 其餘登記日是週六或開盤前，以登記前最後一個收盤為基準，否則會漏算登記後第一個交易日（N151）。
+CLOSE_BASED = {LIVE_START, FIXED, RMA_FIXED}
+
+
+def base_day(index, start):
+    """累計報酬的基準日。"""
+    day = pd.Timestamp(start)
+    if start in CLOSE_BASED:
+        return index[index >= day][0] if (index >= day).any() else None
+    return index[index < day][-1] if (index < day).any() else None
+
+
 def segment(nav, start):
-    s = nav[nav.index >= pd.Timestamp(start)]
+    day = base_day(nav.index, start)
+    s = nav[nav.index >= day] if day is not None else nav.iloc[:0]
     return None if len(s) < 2 else float(s.iloc[-1] / s.iloc[0] - 1)
+
+
+def moved_text(ctx, start):
+    """週一～週四各份帳戶因休市改到別天的調倉日，直接由引擎的調倉日推出。"""
+    out = []
+    for w, name in zip(range(1, 5), "一二三四"):
+        days = [d for d in ctx.pick_days(w) if d >= pd.Timestamp(start) - pd.Timedelta(days=6) and d.weekday() != w - 1]
+        moved = [f"{d.month}/{d.day}" for d in days if d >= pd.Timestamp(start)]
+        if moved:
+            out.append(f"週{name}那份改在 {'、'.join(moved)}")
+    return "；".join(out) or "沒有"
 
 
 def split_five(navs):
@@ -272,7 +297,8 @@ def split_five(navs):
     f = pd.concat(navs, axis=1).ffill()
 
     def nav(start=None):
-        x = f if start is None else f[f.index >= pd.Timestamp(start)]
+        day = None if start is None else base_day(f.index, start)
+        x = f if start is None else f[f.index >= day] if day is not None else f.iloc[:0]
         x = x.dropna()
         return (x / x.iloc[0]).mean(axis=1) if len(x) else x.iloc[:, 0]
     return nav
@@ -343,6 +369,7 @@ def main():
     E, SIM = patch_engine()
     import v5_engine.market as M
     from v5_engine.config import StrategyConfig
+    from version import RELEASE_VERSION
     ctx = M.load_market(StrategyConfig(), ".")
     revenue = revenue_status(ctx.close.index[-1])
     ctx7, weak = load_adx_market(M, StrategyConfig())
@@ -420,7 +447,7 @@ def main():
     E._AM = lambda c, w, dm=1.0: 1.0
     E._LM = lambda c, w, wr=None: 1.0
 
-    snap = dict(rebalance_date=sig["rebalance_date"], strategy_version=sig["strategy_version"],
+    snap = dict(rebalance_date=sig["rebalance_date"], strategy_version=sig["strategy_version"], release_version=RELEASE_VERSION, base_rule=2,
                 data_through=res["V6 原版"]["last"], revenue=revenue, holdings=rows,
                 model={n: dict(live=v["live"], fixed=v["fixed"], sr=v["sr"], rma=v["rma"], adx=v["adx"], cand=v["cand"],
                                holdings={c: round(w, 5) for c, w in v["holdings"].items()}) for n, v in res.items()})
@@ -431,6 +458,7 @@ def main():
     LOG.write_text("".join(json.dumps(o, ensure_ascii=False) + "\n" for o in sorted(old, key=lambda o: o["rebalance_date"])),
                    encoding="utf-8")
 
+    day0 = lambda start: f"{base_day(ctx.close.index, start):%m-%d}"
     pct = lambda v: "—" if v is None else f"{v * 100:+.2f}%"
     lines = ["# 月營收／衰減＋營收 影子紀錄", "",
              "研究用，不影響正式計畫。參數 2026-11-23 固定，2027-02 複審：",
@@ -439,7 +467,7 @@ def main():
              f"- 舊V7原型：衰減＋K＋ADX 弱趨勢出場（前日 ADX{ADX_N}<{ADX_TH} 且收盤<MA{ADX_MA}，2026-11-28 加入）",
              f"- 舊V7原型＋股利 D：近 {DG_N} 交易日公告股利合計較前期增 ×{DG_UP}、減 ×{DG_DN}（進場鎖定），"
              f"與 K 相乘後截在 {KD_CLIP[0]}～{KD_CLIP[1]}，再乘衰減（2026-11-30 加入，參數 2026-11-29 固定，真正樣本外自 2026-11-29 起）",
-             f"- V7 64（原稱 V7 67，V6.0.24 漲跌停修正後重算）＝SRc＋衰減 S45（2027-02 複審主案；名稱後的數字＝2015～2026-10-02 週五 run_reference 年化 64.25%）：候選內月營收連續成長月數 STREAK 與 RMA3_6 各自前 30% ×{SR_HI}、後 30% ×{SR_LO}，"
+             f"- V7 64（原稱 V7 67，V6.0.24 漲跌停修正後重算）＝SRc＋衰減 S45（2027-02 複審主案；名稱後的數字＝命名當時（V6.0.24）2015～2026-10-02 週五 run_reference 年化 64.25%，之後補回下市股等修正，現值見下表）：候選內月營收連續成長月數 STREAK 與 RMA3_6 各自前 30% ×{SR_HI}、後 30% ×{SR_LO}，"
              f"相乘截在 {KD_CLIP[0]}～{KD_CLIP[1]}（進場鎖定），再乘衰減，不含股利 D；STREAK＋衰減為備案（2026-12-13 加入，"
              f"參數 {SR_FIXED} 固定）。{LIVE_START}～{SR_FIXED} 已用於研究選參，只當參考，真正樣本外自 {SR_FIXED} 起",
              f"- 只用營收加速（觀察）：只用 RMA3_6 前 30% ×{SR_HI}、後 30% ×{SR_LO}（進場鎖定），不含 STREAK 與衰減；"
@@ -454,7 +482,7 @@ def main():
              f"三項都是看過 2009～2025 結果後挑出，真正樣本外自 {CAND_FIXED} 起；不改 2027-02-02 複審規則",
              "每週六排程自動更新（research_notes/shadow_revenue.py）。", "",
              f"## 同引擎比較（除分五天外皆週五調倉，資料至 {res['V6 原版']['last']}）", "",
-             f"| 版本 | 實盤起點 {LIVE_START} 起 | 參數固定 {FIXED} 起 | 主案固定 {SR_FIXED} 起 | 營收加速登記 {RMA_FIXED} 起 | ADX 出場／分五天登記 {ADX_FIXED} 起 | 完整候選登記 {CAND_FIXED} 起 | 2015 起年化 | MDD |", "|---|---|---|---|---|---|---|---|---|"]
+             f"| 版本 | 實盤起點 {LIVE_START} 起 | 參數固定 {FIXED} 起 | 主案固定 {SR_FIXED} 起（基準 {day0(SR_FIXED)} 收盤） | 營收加速登記 {RMA_FIXED} 起 | ADX 出場／分五天登記 {ADX_FIXED} 起（基準 {day0(ADX_FIXED)} 收盤） | 完整候選登記 {CAND_FIXED} 起（基準 {day0(CAND_FIXED)} 收盤） | 2015 起年化 | MDD |", "|---|---|---|---|---|---|---|---|---|"]
     for n, v in res.items():
         lines.append(f"| {n} | {pct(v['live'])} | {pct(v['fixed'])} | {pct(v['sr'])} | {pct(v['rma'])} | {pct(v['adx'])} | {pct(v['cand'])} | {v['cagr'] * 100:.2f}% | {v['mdd'] * 100:.2f}% |")
     base = res["V6 分五天調倉（觀察）"]["live"]
@@ -466,7 +494,7 @@ def main():
         gap = lambda v, z: "—" if n == "V6 原版" else f"{(v - z) * 100:+.2f} 點"
         lines.append(f"| {n} | {pct(five_)} | {gap(five_, base)} | {pct(fri)} | {gap(fri, res['V6 原版']['live'])} |")
     lines += ["", "- 三列用同一個回測引擎，可互相比較；網頁的正式績效用另一套計算（逐週計畫器），V6 數字會略有不同，不要拿網頁的 V6 來比這張表。",
-              "- 週一～週四遇休市，改到該週最後交易日；本期只有週一那份遇到（9/28 改 10/2、10/26 改 10/30）。",
+              f"- 週一～週四遇休市，改到該週最後交易日；本期順延：{moved_text(ctx, LIVE_START)}。",
               "- 12-26 獨立重算到 12/18：換引擎、換休市順延方式，「只用營收加速」對 V6 的差距會變動約 0.5 點；差距在 1 點以內時，不要當成確定的輸贏。V7 64 落後的方向不受影響。"]
     lines += ["", f"## 本週已發布計畫（調倉日 {sig['rebalance_date']}）逐檔套用係數的近似權重", "",
               "| 代號 | 名次 | 正式權重 | 近 3 月營收年增 | 訊號天數 | K | 衰減 | 股利 D | 只加營收 | 衰減＋營收 | 衰減＋K×D | ADX 出場 |",
@@ -482,7 +510,8 @@ def main():
     for c in codes:
         lines.append(f"| {c} | " + " | ".join(f"{v['holdings'].get(c, 0) * 100:.1f}%" if c in v["holdings"] else "—"
                                              for v in res.values()) + " |")
-    lines += ["", f"歷週紀錄共 {len(old)} 週，見 shadow_revenue.jsonl。", ""]
+    lines += ["", f"歷週紀錄共 {len(old)} 週，見 shadow_revenue.jsonl。V6.0.49 之前各週是用當時的引擎與基準日算的，不可與之後的週直接相減；"
+              "比較走勢請以本報告表格為準（每次整段重算）。", ""]
     REPORT.write_text("\n".join(lines), encoding="utf-8")
     print("\n".join(lines))
 
