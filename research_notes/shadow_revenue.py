@@ -48,6 +48,10 @@ LOG = HERE / "shadow_revenue.jsonl"
 REPORT = HERE / "shadow_revenue.md"
 DB = ROOT / "local_db" / "monthly_revenue.sqlite3"
 LIVE_START, FIXED, SR_FIXED, RMA_FIXED, ADX_FIXED = "2026-10-02", "2026-11-23", "2026-12-12", "2026-12-21", "2026-12-24"
+# 扣掉「看過歷史才挑中」之後的規劃值（研究紀錄 N164、N165）；表格裡的 2015 起年化不是預期。
+EXPECT = ("⚠ 表中「2015 起年化」都含事後挑選，不是預期。規劃時：只用營收加速每年約比 V6 多 1.5 點、0 也可能；"
+          "ADX 出場約 0；完整候選不預期比只用營收加速好。就算營收加速每年真的多 1.5 點，到 2027-02-02 仍輸 V6 的機率約 42%，"
+          "所以複審的輸贏不能證明有沒有用。")
 CAND_FIXED = "2026-12-26"   # 完整候選（只用營收加速＋ADX 出場＋分五天）登記日
 HI, HI_X, LO, LO_X = 0.3, 1.5, 0.0, 0.5
 AGE_S, AGE_M = 45, 0.1
@@ -507,7 +511,7 @@ def main():
         lines.append(f"| {n} | {pct(v['live'])} | {pct(v['fixed'])} | {pct(v['sr'])} | {pct(v['rma'])} | {pct(v['adx'])} | {pct(v['cand'])} | {v['cagr'] * 100:.2f}% | {v['mdd'] * 100:.2f}% |")
     base = res["V6 分五天調倉（觀察）"]["live"]
     lines += ["", f"## 2027-02-02 複審對照（自 {LIVE_START} 起，資料至 {res['V6 原版']['last']}；月營收最新 {revenue['month']} 月份 {revenue['rows']} 筆、最近一次可用日 {revenue['available']}）", "",
-              "依使用者規則：五個換股日的累計報酬平均，仍輸 V6 就不換；贏了也要通過既有複審條件。週五版並列參考。", "",
+              "依使用者規則：五個換股日的累計報酬平均，仍輸 V6 就不換；贏了也要通過既有複審條件。週五版並列參考。", "", EXPECT, "",
               "| 版本 | 五日平均 | 減 V6 | 只看週五 | 減 V6 |", "|---|---|---|---|---|"]
     for n in ("V6 原版", "V7 64（SRc＋衰減 S45，複審主案）", "只用營收加速（RMA，觀察）"):
         five_, fri = res[split[n]]["live"], res[n]["live"]
