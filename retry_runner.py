@@ -48,11 +48,23 @@ def run_with_retries(command, *, attempts=3, delays=(60, 180), weekly=False,
         sleep(delay)
 
 
+def sync_and_push(command=None, *, run=subprocess.run, **options):
+    """先同步再推送，兩步算一次嘗試；只重推不同步的話，期間有人推送就會一直被拒。"""
+    pulled = run(['git', 'pull', '--rebase', '--autostash'], **options)
+    if pulled.returncode:
+        run(['git', 'rebase', '--abort'], check=False, stderr=subprocess.DEVNULL)   # 沒有進行中的 rebase 時會失敗，無妨
+        return pulled
+    return run(['git', 'push'], **options)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--weekly', action='store_true')
+    parser.add_argument('--push', action='store_true', help='同步遠端後推送；撞到其他推送時短間隔重試')
     parser.add_argument('command', nargs=argparse.REMAINDER)
     args = parser.parse_args()
+    if args.push:
+        raise SystemExit(run_with_retries([], attempts=6, delays=(3, 7, 15, 30, 60), run=sync_and_push))
     command = args.command[1:] if args.command[:1] == ['--'] else args.command
     if not command:
         parser.error('command required')

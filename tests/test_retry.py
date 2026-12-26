@@ -1,12 +1,13 @@
 import datetime as dt
 import json
 import re
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
-from retry_runner import run_with_retries, save_reason
+from retry_runner import run_with_retries, save_reason, sync_and_push
 from weekly_status import write_status
 
 
@@ -29,6 +30,55 @@ class RetryTests(unittest.TestCase):
         self.assertEqual(run_with_retries(['offline'], weekly=True, run=run, sleep=sleep, report=report), 2)
         self.assertEqual(run.call_count, 3)
         self.assertEqual(report.call_args.args[0], 'failed')
+
+    def test_push_survives_another_push_landing_in_between(self):
+        # 2026-12-27：研究紀錄在同步與推送之間先推上去，舊寫法只重推、三次都被拒而誤報失敗
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+
+            def git(where, *args):
+                return subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.autocrlf=false', '-C', str(root / where), *args],
+                                      check=True, capture_output=True, text=True, encoding='utf-8').stdout.strip()
+
+            def commit(where, name, text):
+                (root / where / name).write_text(text, encoding='utf-8')
+                git(where, 'add', name)
+                git(where, 'commit', '-q', '-m', name)
+            subprocess.run(['git', 'init', '-q', '--bare', '-b', 'main', str(root / 'remote')], check=True)
+            for where in ('bot', 'other'):
+                subprocess.run(['git', 'clone', '-q', str(root / 'remote'), str(root / where)], check=True, capture_output=True)
+            git('bot', 'checkout', '-q', '-B', 'main')
+            commit('bot', 'a', '1')
+            git('bot', 'push', '-q', '-u', 'origin', 'main')
+            git('other', 'pull', '-q', 'origin', 'main')
+            git('other', 'checkout', '-q', '-B', 'main', 'origin/main')
+            commit('bot', 'index', 'page')
+            (root / 'bot' / 'a').write_text('未提交的暫存變動', encoding='utf-8')
+            races = [0, 1]
+
+            def run(command, **options):
+                if command == ['git', 'push'] and races:      # 前兩次都有人搶先推送
+                    commit('other', f'log{races.pop()}', 'x')
+                    git('other', 'pull', '-q', '--rebase', 'origin', 'main')
+                    git('other', 'push', '-q', 'origin', 'main')
+                options.pop('stderr', None)
+                return subprocess.run([command[0], '-c', 'user.name=t', '-c', 'user.email=t@t', '-C', str(root / 'bot'), *command[1:]],
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, **options)
+            sleep = Mock()
+            code = run_with_retries([], attempts=6, delays=(3, 7), sleep=sleep, run=lambda command, **options: sync_and_push(run=run, **options))
+            self.assertEqual((code, sleep.call_count), (0, 2))
+            files = git('remote', 'ls-tree', '--name-only', 'main').split()
+            self.assertEqual(files, ['a', 'index', 'log0', 'log1'])
+            self.assertEqual((root / 'bot' / 'a').read_text(encoding='utf-8'), '未提交的暫存變動')
+
+    def test_push_conflict_is_reported_and_leaves_no_rebase_behind(self):
+        calls = []
+
+        def run(command, **options):
+            calls.append(command[1])
+            return SimpleNamespace(returncode=int(command[1] == 'pull'), stderr='CONFLICT')
+        self.assertEqual(sync_and_push(run=run).returncode, 1)
+        self.assertEqual(calls, ['pull', 'rebase'])
 
     def test_final_error_line_is_kept_for_the_alert(self):
         with tempfile.TemporaryDirectory() as folder:

@@ -97,8 +97,7 @@ jobs:
             git config user.name "rsi-bot"
             git config user.email "bot@rsi.local"
             git commit -m "auto update holidays from TWSE [skip ci]" -- holidays.json
-            python retry_runner.py -- git pull --rebase --autostash
-            python retry_runner.py -- git push
+            python retry_runner.py --push
           fi
       - name: 12 月每週一提醒補明年休市表（自動更新仍未取得時）
         if: github.event.schedule == '0 22 * * 0-4'
@@ -172,8 +171,7 @@ jobs:
           git add index.html holidays.json check_and_run.py publish_gate.py update_data.py v5_canonical.py daily_update.py output/
           if ! git diff --cached --quiet; then
             git commit -m "auto update page [skip ci]"
-            python retry_runner.py -- git pull --rebase --autostash
-            python retry_runner.py -- git push
+            python retry_runner.py --push
           fi
       - name: 明確要求 Pages 重建（bot 提交不會自行觸發 Pages）
         if: env.V5_SKIP_DEPLOY != '1' && steps.recovery.outputs.mode != 'skip'
@@ -194,8 +192,7 @@ jobs:
           done
           if ! git diff --cached --quiet; then
             git commit -m "record publication [skip ci]"
-            python retry_runner.py -- git pull --rebase --autostash
-            python retry_runner.py -- git push
+            python retry_runner.py --push
           fi
       - name: 有變動的資料庫上傳回 Release（失敗時也保留已更新的資料）
         if: always() && steps.recovery.outputs.mode != 'skip'
@@ -218,8 +215,7 @@ jobs:
           fi
           if ! git diff --cached --quiet; then
             git commit -m "record update failure [skip ci]"
-            git pull --rebase --autostash
-            git push
+            python retry_runner.py --push
           fi
           python pages_publish.py
       - name: 重試仍失敗才告警（任一 step 最終失敗→TG 通知）
