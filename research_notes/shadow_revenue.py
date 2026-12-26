@@ -281,6 +281,50 @@ def holdings_of(result):
     return {c: v / nav for c, v in sorted(vals.items(), key=lambda kv: -kv[1]) if v > 0}
 
 
+def adx_flag(weak, day, code):
+    """調倉日還沒有行情時（計畫提前到前一週五晚上發布）回傳 None＝未知，不可當成「否」。"""
+    if len(weak.index) and day > weak.index[-1]:
+        return None
+    return bool(weak.at[day, code]) if code in weak.columns and day in weak.index else False
+
+
+def plan_rows(sig, y, age, dg, weak):
+    """單一調倉計畫的逐檔近似權重。"""
+    day = pd.Timestamp(sig["rebalance_date"])
+    on = y.index[y.index <= day][-1]
+    lo, hi = KD_CLIP
+    acts = [a for a in sig["actions"] if a.get("strategy_target_weight")]
+    total = sum(a["strategy_target_weight"] for a in acts)
+    rows = []
+    for a in acts:
+        c = a["stock_code"]
+        yy = y.at[on, c] if c in y.columns else np.nan
+        g = int(age.at[on, c]) if c in age.columns else 0
+        rows.append(dict(code=c, rank=a.get("rank"), weight=a["strategy_target_weight"],
+                         yoy3=None if pd.isna(yy) else round(float(yy), 4), age=g, k=k_of(yy),
+                         decay=AGE_M if g >= AGE_S else 1.0, adx_exit=adx_flag(weak, day, c),
+                         dg=float(dg.at[on, c]) if c in dg.columns else 1.0))
+    for key, f in (("shadow_weight", lambda r: r["k"]), ("shadow_weight_dk", lambda r: r["k"] * r["decay"]),
+                   ("shadow_weight_dkd", lambda r: min(max(r["k"] * r["dg"], lo), hi) * r["decay"])):
+        s = sum(r["weight"] * f(r) for r in rows)
+        for r in rows:
+            r[key] = round(r["weight"] * f(r) * total / s, 5) if s else r["weight"]
+    for r in rows:
+        r["weight"] = round(r["weight"], 5)
+    return rows
+
+
+def missing_weeks(old, plans, latest_day, build):
+    """補上漏記的調倉週。下一份計畫提早發布時（如 2027-01-29 晚上發布 02-01），最新計畫已不是當週那份，
+    逐檔權重改由 output/history 補記；當時未補到的各版本報酬不回填（報酬每次都整段重算）。"""
+    if not old:
+        return []
+    have, first = {o["rebalance_date"] for o in old}, min(o["rebalance_date"] for o in old)
+    return [dict(rebalance_date=p["rebalance_date"], strategy_version=p["strategy_version"], data_through=None,
+                 holdings=build(p), model={})
+            for p in plans if first < p["rebalance_date"] < latest_day and p["rebalance_date"] not in have]
+
+
 def main():
     E, SIM = patch_engine()
     import v5_engine.market as M
@@ -317,28 +361,8 @@ def main():
 
     # 1. 本週已發布計畫，逐檔套用係數的近似權重
     sig = json.load(open("output/latest_signals.json", encoding="utf-8"))
-    day = pd.Timestamp(sig["rebalance_date"])
-    on = y.index[y.index <= day][-1]
-    acts = [a for a in sig["actions"] if a.get("strategy_target_weight")]
-    total = sum(a["strategy_target_weight"] for a in acts)
-    rows = []
-    for a in acts:
-        c = a["stock_code"]
-        yy = y.at[on, c] if c in y.columns else np.nan
-        g = int(age.at[on, c]) if c in age.columns else 0
-        k = k_of(yy)
-        d = AGE_M if g >= AGE_S else 1.0
-        wk_ = bool(weak.at[day, c]) if c in weak.columns and day in weak.index else False
-        rows.append(dict(code=c, rank=a.get("rank"), weight=a["strategy_target_weight"],
-                         yoy3=None if pd.isna(yy) else round(float(yy), 4), age=g, k=k, decay=d, adx_exit=wk_,
-                         dg=float(dg.at[on, c]) if c in dg.columns else 1.0))
-    for key, f in (("shadow_weight", lambda r: r["k"]), ("shadow_weight_dk", lambda r: r["k"] * r["decay"]),
-                   ("shadow_weight_dkd", lambda r: min(max(r["k"] * r["dg"], lo), hi) * r["decay"])):
-        s = sum(r["weight"] * f(r) for r in rows)
-        for r in rows:
-            r[key] = round(r["weight"] * f(r) * total / s, 5) if s else r["weight"]
-    for r in rows:
-        r["weight"] = round(r["weight"], 5)
+    build = lambda plan: plan_rows(plan, y, age, dg, weak)
+    rows = build(sig)
 
     # 2. 同引擎回測三個版本（週五調倉），取實盤區間報酬與最新模型持股
     def use(df):
@@ -385,6 +409,8 @@ def main():
                 model={n: dict(live=v["live"], fixed=v["fixed"], sr=v["sr"], rma=v["rma"], adx=v["adx"], cand=v["cand"],
                                holdings={c: round(w, 5) for c, w in v["holdings"].items()}) for n, v in res.items()})
     old = [json.loads(l) for l in LOG.read_text(encoding="utf-8").splitlines()] if LOG.exists() else []
+    plans = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(Path("output/history").glob("*.json"))]
+    old += missing_weeks(old, plans, snap["rebalance_date"], build)
     old = [o for o in old if o["rebalance_date"] != snap["rebalance_date"]] + [snap]
     LOG.write_text("".join(json.dumps(o, ensure_ascii=False) + "\n" for o in sorted(old, key=lambda o: o["rebalance_date"])),
                    encoding="utf-8")
@@ -422,7 +448,7 @@ def main():
         yy = "—" if h["yoy3"] is None else f"{h['yoy3'] * 100:+.1f}%"
         lines.append(f"| {h['code']} | {h['rank']} | {h['weight'] * 100:.2f}% | {yy} | {h['age']} | ×{h['k']} | ×{h['decay']} | ×{h['dg']} | "
                      f"{h['shadow_weight'] * 100:.2f}% | {h['shadow_weight_dk'] * 100:.2f}% | "
-                     f"{h['shadow_weight_dkd'] * 100:.2f}% | {'是' if h['adx_exit'] else '—'} |")
+                     f"{h['shadow_weight_dkd'] * 100:.2f}% | {'未知' if h['adx_exit'] is None else '是' if h['adx_exit'] else '—'} |")
     lines += ["", "## 模型持股（各版本自 2015 起連續回測到最新資料日的持股權重）", ""]
     codes = list(dict.fromkeys(c for v in res.values() for c in v["holdings"]))
     lines += ["| 代號 | " + " | ".join(res) + " |", "|---" * (len(res) + 1) + "|"]
