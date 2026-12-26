@@ -124,6 +124,24 @@ def dividend_growth_daily(index, columns):
     return m.shift(1).fillna(1.0)
 
 
+def session_check(index, start, end=None):
+    """起訖日之間少了整天行情就中止。休市表、已核對的颱風日、官方確認無交易的日子不算缺（N159）。"""
+    from publish_gate import confirmed_closures
+    calendar = json.loads((ROOT / "holidays.json").read_text(encoding="utf-8"))
+    skip = {d for days in calendar.values() for d in days} | confirmed_closures()
+    have = {d.date().isoformat() for d in pd.DatetimeIndex(index)}
+    want = [d.date().isoformat() for d in pd.bdate_range(start, end or pd.DatetimeIndex(index)[-1])]
+    lost = [d for d in want if d not in skip and d not in have]
+    if lost:
+        raise SystemExit("缺少整天行情：" + "、".join(lost) + "（先更新程式庫與 local_db；若是臨時休市，data_status.json 的 no_quote_days 應該有這天）")
+
+
+def delivery_note(status):
+    """配股上市日的官方查詢失敗時，查不到的配股會一直鎖住，各版本報酬可能有小誤差，要在報告註明。"""
+    bad = [f"{s['market']} {s['year']}" for s in (status or {}).get("sources", []) if not s.get("ok")]
+    return ["", "⚠ 官方配股上市日查詢失敗（" + "、".join(bad) + "），部分配股可能沒算入，請重跑一次再比較。"] if bad else []
+
+
 def revenue_status(day):
     """營收庫到 day 為止該有的月份不完整就中止（保留舊報告並告警），避免用舊營收卻看起來是新的。"""
     import monthly_revenue
@@ -371,8 +389,10 @@ def main():
     from v5_engine.config import StrategyConfig
     from version import RELEASE_VERSION
     ctx = M.load_market(StrategyConfig(), ".")
+    session_check(ctx.close.index, LIVE_START)
     revenue = revenue_status(ctx.close.index[-1])
     ctx7, weak = load_adx_market(M, StrategyConfig())
+    notes = delivery_note(ctx.share_delivery_status) or delivery_note(ctx7.share_delivery_status)
     y = yoy3_daily(ctx.close.index, ctx.close.columns)
     age = signal_age(ctx.targetA)
     age7 = signal_age(ctx7.targetA).reindex(index=y.index, columns=y.columns).fillna(0)
@@ -480,7 +500,7 @@ def main():
              f"由五個單日淨值合成，未重算小額資金的整股取整與最低手續費；真正樣本外自 {ADX_FIXED} 起",
              f"- 完整候選（觀察，複審參考）：只用營收加速＋ADX 出場＋分五天，三項規則與上面各自相同、沒有新參數；"
              f"三項都是看過 2009～2025 結果後挑出，真正樣本外自 {CAND_FIXED} 起；不改 2027-02-02 複審規則",
-             "每週六排程自動更新（research_notes/shadow_revenue.py）。", "",
+             "每週六排程自動更新（research_notes/shadow_revenue.py）。", *notes, "",
              f"## 同引擎比較（除分五天外皆週五調倉，資料至 {res['V6 原版']['last']}）", "",
              f"| 版本 | 實盤起點 {LIVE_START} 起 | 參數固定 {FIXED} 起 | 主案固定 {SR_FIXED} 起（基準 {day0(SR_FIXED)} 收盤） | 營收加速登記 {RMA_FIXED} 起 | ADX 出場／分五天登記 {ADX_FIXED} 起（基準 {day0(ADX_FIXED)} 收盤） | 完整候選登記 {CAND_FIXED} 起（基準 {day0(CAND_FIXED)} 收盤） | 2015 起年化 | MDD |", "|---|---|---|---|---|---|---|---|---|"]
     for n, v in res.items():

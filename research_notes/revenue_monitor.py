@@ -29,7 +29,7 @@ LINES = {'強勢': (-3.41, 0.20), '弱勢出場': (-1.76, 0.86), '名單內排�
 
 
 def check_data(start, end=None):
-    """行情沒到結束日、營收過期或某天缺一個市場時直接中止，不給看似正常的結論。"""
+    """行情沒到結束日、中間少一整天、營收過期或某天缺一個市場時直接中止，不給看似正常的結論。"""
     import shadow_revenue as SH
     from v5_engine.market_store import MarketStore
     close = pd.DataFrame(MarketStore('.').get('price:收盤價'))
@@ -38,6 +38,7 @@ def check_data(start, end=None):
     count, last = count[count > 0], count[count > 0].index[-1]
     if end and last < pd.Timestamp(end):
         raise SystemExit(f'本機行情只到 {last.date()}，還沒到 {end}；請先執行 python db_release.py download')
+    SH.session_check(count.index, start, min(last, pd.Timestamp(end or last)))
     short = count[count < count.shift(1) * .9]
     short = short[(short.index >= pd.Timestamp(start)) & (short.index <= pd.Timestamp(end or last))]
     if len(short):

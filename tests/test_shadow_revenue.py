@@ -1,6 +1,7 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import pandas as pd
 
@@ -29,6 +30,25 @@ class BaseDayTests(unittest.TestCase):
     def test_no_data_after_registration_returns_none(self):
         self.assertIsNone(shadow.segment(self.nav[:'2026-12-24'], shadow.CAND_FIXED))
 
+
+class DataCheckTests(unittest.TestCase):
+    def test_a_missing_whole_session_stops_but_closures_do_not(self):
+        days = pd.to_datetime(['2026-12-23', '2026-12-24', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-04', '2027-01-05'])
+        with mock.patch('publish_gate.confirmed_closures', return_value=set()):
+            shadow.session_check(days, '2026-12-23')   # 12-25、01-01 在休市表
+            for lost in ('2026-12-29', '2027-01-04'):
+                with self.assertRaisesRegex(SystemExit, lost):
+                    shadow.session_check(days[days != lost], '2026-12-23')
+            with self.assertRaisesRegex(SystemExit, '2027-01-06'):
+                shadow.session_check(days, '2026-12-23', '2027-01-06')
+        with mock.patch('publish_gate.confirmed_closures', return_value={'2026-12-29'}):
+            shadow.session_check(days[days != '2026-12-29'], '2026-12-23')
+
+    def test_failed_delivery_lookups_are_reported(self):
+        ok = dict(market='twse', year=2026, ok=True)
+        self.assertEqual(shadow.delivery_note(dict(status='PARTIAL', sources=[ok])), [])
+        self.assertEqual(shadow.delivery_note(None), [])
+        self.assertIn('tpex 2027', ''.join(shadow.delivery_note(dict(sources=[ok, dict(market='tpex', year=2027, ok=False)]))))
 
 if __name__ == '__main__':
     unittest.main()
