@@ -5,7 +5,7 @@ function fixture({ready=true,blockedStorage=false,data=null,stored:initial=null,
  const result={withinBudget:true,bandReached:true,rows:[{code:'1101',name:'fixture',current:10,target:10,change:0,side:'HOLD',reason:'續抱不動'}],invested:94000,cash:6000,fees:0,exposure:.94,previousDate:'2026-10-08',date:'2026-10-16',source:'reconstructed',snapshot:{schema:1,rebalance_date:'2026-10-16',capital:100000,holdings:[{code:'1101',shares:10}]}};
  const scope={document:{getElementById:$,createElement:make},localStorage:{getItem(){if(blockedStorage)throw Error('blocked');return stored;},setItem(k,v){if(blockedStorage)throw Error('blocked');stored=v;},removeItem(){stored=null;}},weeklyCapitalPlan(args){calls.push(args);if(!args.capital||!args.previousCapital)throw Error('兩個金額都必填');return result;},navigator:{clipboard:{writeText:async t=>{copied.push(t);}}},btoa,atob,open:url=>opened.push(url)};
  scope.capitalAddback=require('../weekly_capital.js').capitalAddback;vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../weekly_capital_ui.js'),'utf8'),scope);
- const api=scope.initWeeklyCapital({data:data||{sig_validated:true,previous_capital_signal:{rebalance_date:'2026-10-08'},capital_signal:{}},money:String,isReady:()=>ready,getActual:()=>actual,today:()=>today,clock:()=>'12:00'});
+ const api=scope.initWeeklyCapital({data:data||{sig_validated:true,previous_capital_signal:{rebalance_date:'2026-10-08'},capital_signal:{}},money:String,isReady:()=>ready,getActual:()=>actual,today:()=>today,now:()=>today+'T12:00'});
  return {$,api,calls,result,created,copied,opened,setReady:v=>ready=v,stored:()=>stored,click:()=>$.call(null,'cap-apply').listeners.click()};
 }
 test('partial sells have a distinct visual marker while exits do not',()=>{const f=fixture();f.result.rows=[

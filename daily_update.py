@@ -6,7 +6,7 @@ TWSE+TPEx 官方源 -> 已保存本地資料庫 -> yfinance（最後）。
 import os, re, json, ssl, urllib.request, math
 from datetime import datetime
 from zoneinfo import ZoneInfo
-from publish_gate import load_holidays, plan_execution_day, prev_trading_day_str, is_trading
+from publish_gate import load_holidays, plan_execution_day, prev_session_str, is_trading, confirmed_closures
 from v5_engine.jsonio import write_json
 from market_dates import quote_date
 from v5_engine.official_sources import is_placeholder
@@ -83,6 +83,7 @@ def yf_prices(codes):
         for suf in (".TW", ".TWO"):
             try:
                 h = yf.Ticker(c + suf).history(period="5d")
+                h = h[h["Volume"] > 0]   # 休市日 Yahoo 可能給成交量 0 的假行情
                 if len(h):
                     out[c] = float(h["Close"].iloc[-1])
                     dates[c] = h.index[-1].strftime("%Y%m%d")
@@ -121,6 +122,7 @@ def update_file(path, px, sig, expected_rebal_date):
     d["order_quotes"]=refresh_order_quotes(d.get("order_quotes",{}),px,sig)
     d["px_date"] = sig
     d["expected_rebal_date"] = expected_rebal_date
+    d["closures"] = sorted(confirmed_closures())   # 臨時休市時網頁才會改顯示「計畫延後執行」
     d.setdefault("rebal_date", d.get("sig_date"))
     d["generated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M")
     new = json.dumps(d, ensure_ascii=False)
@@ -155,7 +157,7 @@ def main():
     holidays = load_holidays()
     last_day = plan_execution_day(today_tw, holidays, now=now_tw)
     expected_rebal_date = last_day.isoformat() if last_day else None
-    earliest = prev_trading_day_str(today_tw, holidays)
+    earliest = prev_session_str(today_tw, holidays)   # 臨時休市（颱風）那天沒有行情，不能要求那天的收盤
     latest = today_tw.isoformat() if is_trading(today_tw,holidays) and now_tw.hour*60+now_tw.minute>=810 else earliest
     # sync_market 在 17:00 前遇到當日只公布單一市場時會改更新到前一交易日；
     # 這裡跟著它的收據走，避免寫出只有上市股、日期卻標成今天的價格檔。

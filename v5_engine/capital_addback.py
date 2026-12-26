@@ -1,11 +1,11 @@
-"""減資換股停牌期間，券商 App 的總資產通常不含該檔；提供網頁補算所需的官方換股資料。
+"""減資或面額變更（拆股）換股停牌期間，券商 App 的總資產通常不含該檔；提供網頁補算所需的官方換股資料。
 
 只供使用者填寫總資金，不影響選股、權重或模型帳務。
 """
 from pathlib import Path
 import sqlite3
 
-from .corporate_actions import cash_reduction_terms
+from .corporate_actions import cash_reduction_terms, par_value_ratio
 
 FIELDS = {'tse': ('停止買賣前收盤價格', '恢復買賣參考價'), 'otc': ('最後交易之收盤價格', '減資恢復買賣開始日參考價格')}
 
@@ -34,7 +34,7 @@ def official_reductions(root, since):
 
 
 def addback_items(signal, previous, reductions):
-    """上週持有、到資料基準日仍因減資停牌的股票。換股比例與模型對不上時不提供，避免給錯金額。"""
+    """上週持有、到資料基準日仍因減資或面額變更停牌的股票。換股比例與模型對不上時不提供，避免給錯金額。"""
     basis = signal.get('price_basis_date') or signal['rebalance_date']
     held = {str(a['stock_code']): a for a in (previous or {}).get('actions', []) if a.get('post_shares', 0) > 0}
     items = []
@@ -48,11 +48,13 @@ def addback_items(signal, previous, reductions):
             if terms is None:
                 continue
             ratio, refund = terms
+        elif '面額' in event['reason']:
+            ratio, refund = par_value_ratio(event['before'], event['reference']), 0.
         elif '虧損' in event['reason']:
             ratio, refund = round(event['before'] / event['reference'], 3), 0.
         else:
             continue
-        if event['resume_date'] <= signal['rebalance_date'] and abs(action.get('current_shares', 0) / before['post_shares'] - ratio) > .002:
+        if event['resume_date'] <= signal['rebalance_date'] and abs(action.get('current_shares', 0) - int(before['post_shares'] * ratio + 1e-8)) > 1:
             continue
         items.append(dict(code=code, name=action['stock_name'], ratio=ratio, refund=round(refund, 4),
                           reference=event['reference'], resume_date=event['resume_date']))

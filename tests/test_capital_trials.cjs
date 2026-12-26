@@ -6,18 +6,18 @@ const signal=(date,basis,shift=0)=>({rebalance_date:date,price_basis_date:basis,
  actions:codes.map((c,i)=>({stock_code:c,stock_name:'測試'+c,channel:'A',rank:i+1,price:20+i*7+shift,target_weight:.093,post_weight:.093,strategy_target_weight:.093,planner_target_weight:.093,
   current_shares:1000,post_shares:1000,action:'HOLD',allocation_eligible:true,trading_status:'TRADABLE',buy_allowed:true,sell_allowed:true}))});
 const W1=signal('2026-12-18','2026-12-17'),W2=signal('2026-12-24','2026-12-23',1),W3=signal('2026-12-31','2026-12-30',2);
-function open(store,previous,current,day,addback=[],hour='12:00'){
+function open(store,previous,current,day,addback=[],hour='12:00',closures=[]){
  const make=()=>{const n={value:'',textContent:'',hidden:false,checked:false,className:'',style:{},children:[],L:{},addEventListener(k,v){(this.L[k]??=[]).push(v);},setAttribute(){},replaceChildren(){this.children=[];},append(...x){this.children.push(...x);},appendChild(x){this.children.push(x);},createTHead:()=>make(),createTBody:()=>make(),insertRow:()=>make(),insertCell:()=>make()};return n;};
  const el={},$=id=>el[id]??=make();
  const s={document:{getElementById:$,createElement:make},localStorage:{getItem:k=>store[k]??null,setItem:(k,v)=>{if(store.full)throw Error('full');store[k]=String(v);},removeItem:k=>{delete store[k];}},navigator:{clipboard:{writeText:async t=>{store.copied=t;}}},btoa,atob};
  vm.createContext(s);for(const f of files)vm.runInContext(f,s);
  let OP,WC,shown=null;const original=s.weeklyCapitalPlan;s.weeklyCapitalPlan=a=>shown=original(a);
- const data={sig_validated:true,capital_signal:current,previous_capital_signal:previous,previous_model_signal:previous,rebal_date:current.rebalance_date,capital_addback:addback,
+ const data={sig_validated:true,capital_signal:current,previous_capital_signal:previous,previous_model_signal:previous,rebal_date:current.rebalance_date,capital_addback:addback,closures,
   order_quotes:Object.fromEntries(current.actions.map(a=>[a.stock_code,{name:a.stock_name,price:a.price,tradable:true}])),buy_fee:.000399,minimum_commission:1,fee_model:{stock_sale_tax:.003}};
- OP=s.initOrderPlanner({data,money:String,getCapital:()=>WC?.getCapital(),onHoldings:()=>WC?.recalculate(),getTargets:()=>WC?.getTargets()});
- WC=s.initWeeklyCapital({data,money:n=>'$'+Math.round(n),onChange:()=>OP?.render(),getActual:u=>OP?.getActual(u)||null,today:()=>day,clock:()=>hour});
+ OP=s.initOrderPlanner({data,now:()=>day+'T'+hour,money:String,getCapital:()=>WC?.getCapital(),onHoldings:()=>WC?.recalculate(),getTargets:()=>WC?.getTargets()});
+ WC=s.initWeeklyCapital({data,money:n=>'$'+Math.round(n),onChange:()=>OP?.render(),getActual:u=>OP?.getActual(u)||null,today:()=>day,now:()=>day+'T'+hour});
  const fire=(id,e)=>{for(const f of $(id).L[e]||[])f({target:$(id)});};
- return {$,type(id,v){$(id).value=String(v);fire(id,'input');},press(id){fire(id,'click');},click(id){shown=null;fire(id,'click');return this;},error:()=>$('weekly-capital-error').textContent,note:()=>$('weekly-capital-summary').textContent,
+ return {$,data,type(id,v){$(id).value=String(v);fire(id,'input');},press(id){fire(id,'click');},click(id){shown=null;fire(id,'click');return this;},error:()=>$('weekly-capital-error').textContent,note:()=>$('weekly-capital-summary').textContent,
   targets:()=>Object.fromEntries(shown.rows.filter(r=>r.target).map(r=>[r.code,r.target])),current:()=>Object.fromEntries(shown.rows.filter(r=>r.current).map(r=>[r.code,r.current])),changed:()=>Array.from(shown.rows.filter(r=>r.change),r=>r.code)};
 }
 const lines=h=>Object.entries(h).map(x=>x.join(' ')).join('\n');
@@ -204,6 +204,122 @@ test('shares typed in the wrong unit around a share conversion are stopped',()=>
  const p=open(store,W2,W3,'2026-12-30',before);p.type('cap',100000);p.type('order-holdings','1101 '+shares);p.click('order-calc');assert.match(p.error(),/換股後的股數/);
  p.type('order-holdings','1101 '+Math.floor(shares*.7));p.click('order-calc');assert.equal(p.error(),'');
  const later=open(store,W2,W3,'2026-12-30',[{...before[0],ratio:10,resume_date:'2027-01-04'}]);later.type('cap',100000);later.type('order-holdings','1101 '+shares*10);later.click('order-calc');assert.match(later.error(),/換股前的股數/);
+});
+const week='v4_weekly_capital_snapshots_v1',strip=(store,keys)=>{const v=JSON.parse(store[week]);for(const w of Object.values(v))for(const x of w.byCapital)for(const k of keys)delete x[k];store[week]=JSON.stringify(v);};
+test('pressing calculate again with the holdings typed before ordering never claims nothing was filled',()=>{
+ const store={};firstWeek(store,[100000],{mark:100000});
+ for(const [day,hour] of [['2026-12-28','09:30'],['2026-12-24','20:00']]){const p=open({...store},W1,W2,day,[],hour);p.click('cap-apply');assert.doesNotMatch(p.$('weekly-capital-basis').textContent,/✅ 補單/);assert.match(p.$('weekly-capital-basis').textContent,/下單前填的持股/);}
+ const eve=open({...store},W1,W2,'2026-12-23');eve.click('cap-apply');assert.doesNotMatch(eve.$('weekly-capital-basis').textContent,/下單前填的持股/);
+ const old=JSON.parse(store.v6_order_holdings_confirmed);delete old.at;const legacyStore={...store,v6_order_holdings_confirmed:JSON.stringify(old)},p=open(legacyStore,W1,W2,'2026-12-28');p.click('cap-apply');assert.doesNotMatch(p.$('weekly-capital-basis').textContent,/✅ 補單/);
+});
+const withExit=(base,code)=>{const s=JSON.parse(JSON.stringify(base));Object.assign(s.actions.find(a=>a.stock_code===code),{action:'SELL',post_shares:0,post_weight:0,target_weight:0,strategy_target_weight:0,planner_target_weight:0,allocation_eligible:false});return s;};
+test('a stock forgotten before ordering is still sold when the model no longer holds it',()=>{
+ const current=withExit(W2,'1101'),store={};let p=open(store,W1,current,'2026-12-23');p.type('cap',100000);p.type('order-holdings','空手');p.click('order-calc');p.press('weekly-capital-ordered');const real=p.targets();
+ p=open(store,W1,current,'2026-12-28');p.type('order-holdings',lines({...real,1101:400}));p.click('order-calc');assert.equal(p.error(),'');assert.deepEqual(p.changed(),['1101']);assert.deepEqual(p.targets(),real);
+ const w3=JSON.parse(JSON.stringify(W3));w3.actions=w3.actions.filter(a=>a.stock_code!=='1101');const n=open(store,current,w3,'2026-12-30');n.type('cap',101000);n.click('cap-apply');carries(n,real);
+});
+test('a record without its starting shares fills new buys and exits only',()=>{
+ const holdings='1101 60\n1102 60',store={},real=firstWeek(store,[100000],{holdings,mark:100000})[100000];strip(store,['before','source']);
+ const p=open(store,W1,W2,'2026-12-28');p.type('order-holdings',lines({...real,1101:real['1101']+3,1102:real['1102']-3,1105:0}));p.click('order-calc');
+ assert.equal(p.error(),'');assert.deepEqual(p.changed(),['1105']);assert.match(p.$('weekly-capital-basis').textContent,/舊紀錄/);
+});
+test('a backup code carries the starting shares to another device, and old codes still open',()=>{
+ const store={},real=firstWeek(store,[100000],{holdings:'1101 60\n1102 60',mark:100000})[100000];const p=open(store,W1,W2,'2026-12-23');p.click('cap-apply');p.press('weekly-capital-backup');
+ const phone={},q=open(phone,W1,W2,'2026-12-28');q.$('weekly-capital-import-text').value=store.copied;q.press('weekly-capital-import');assert.match(q.$('weekly-capital-import-note').textContent,/已匯入/);
+ const kept=JSON.parse(phone[week])['2026-12-24'].byCapital[0];assert.deepEqual(kept.before.map(x=>x.code).sort(),['1101','1102']);
+ q.type('order-holdings',lines(cut({...real,1101:real['1101']+2},'1105',.5)));q.click('order-calc');assert.deepEqual(q.changed(),['1105']);
+ const body=JSON.parse(atob(store.copied.split(':')[1].replace(/-/g,'+').replace(/_/g,'/')));delete body.b;const old={},o=open(old,W1,W2,'2026-12-28');o.$('weekly-capital-import-text').value='V5備份1:'+btoa(JSON.stringify(body));o.press('weekly-capital-import');assert.match(o.$('weekly-capital-import-note').textContent,/已匯入/);
+});
+test('a stock dividend that arrived with the fills is neither sold nor counted twice',()=>{
+ const current=JSON.parse(JSON.stringify(W2));current.pending_assets=[{code:'1103',shares:100,ex_date:'2026-12-22',tradable_date:'2026-12-28',grant_ratio:1.1}];
+ const store={};let p=open(store,W1,current,'2026-12-23');p.type('cap',100000);p.type('order-holdings','1103 260');p.click('order-calc');p.press('weekly-capital-ordered');const real=p.targets(),due=JSON.parse(store[week])['2026-12-24'].byCapital[0].pendingHoldings[0].shares;assert.ok(due>0);
+ p=open({...store},W1,current,'2026-12-28');p.type('order-holdings',lines({...real,1103:real['1103']+due}));p.click('order-calc');assert.deepEqual(p.changed(),[]);assert.equal(p.targets()['1103'],real['1103']+due);
+ const later=open(store,W1,current,'2026-12-28');later.type('order-holdings',lines(real));later.click('order-calc');assert.deepEqual(later.changed(),[]);assert.equal(JSON.parse(store[week])['2026-12-24'].byCapital[0].pendingHoldings[0].shares,due);
+});
+test('remainder keeps the total used when ordering even with an add-back',()=>{
+ const addback=[{code:'1101',name:'測試',ratio:.7,reference:30,refund:0,resume_date:'2026-12-28'}],store={},halted=JSON.parse(JSON.stringify(W2));Object.assign(halted.actions[0],{trading_status:'SUSPENDED'});
+ let p=open(store,W1,halted,'2026-12-23',addback);p.type('cap',100000);p.$('addback-on').checked=true;p.type('order-holdings','1101 100');p.click('order-calc');p.press('weekly-capital-ordered');const real=p.targets(),before=JSON.parse(store[week])['2026-12-24'].byCapital[0].capital;
+ p=open(store,W1,halted,'2026-12-28',addback);p.type('order-holdings',lines({...cut(real,'1105',.5),1101:70}));p.click('order-calc');assert.equal(p.error(),'');assert.deepEqual(p.changed(),['1105']);
+ const list=JSON.parse(store[week])['2026-12-24'].byCapital;assert.equal(list.length,1);assert.equal(list[0].capital,before);assert.equal(list[0].input_capital,100000);assert.equal(list[0].holdings.find(h=>h.code==='1101').shares,real['1101']);
+});
+test('holding far more than planned recomputes instead of stopping the whole list',()=>{
+ const store={},real=firstWeek(store,[100000],{mark:100000})[100000],p=open(store,W1,W2,'2026-12-28');p.type('order-holdings',lines({...real,1110:real['1110']+400}));p.click('order-calc');
+ assert.equal(p.error(),'');assert.match(p.$('weekly-capital-basis').textContent,/手上股票比原計畫多/);
+});
+test('correcting mistyped holdings compares with the plan as ordered, not with the mistake',()=>{
+ const store={},real=firstWeek(store,[100000],{holdings:'1101 60\n1102 60',mark:100000})[100000],press=text=>{const p=open(store,W1,W2,'2026-12-28');p.type('order-holdings',text);p.click('order-calc');assert.equal(p.error(),'');return p;};
+ let p=press(lines({...real,1102:0}));if(p.changed().length)assert.equal(p.targets()['1102'],real['1102']-60);assert.match(p.$('weekly-capital-basis').textContent,/你這次沒有填 .*請補填/);
+ for(const wrong of [{1102:0},{1101:Math.floor(real['1101']/10)},{1101:real['1101']+5},{1101:real['1101']*20}]){press(lines({...real,...wrong}));p=press(lines(real));assert.deepEqual(p.changed(),[],JSON.stringify(wrong));assert.doesNotMatch(p.$('weekly-capital-basis').textContent,/沒有填/);}
+ press(lines(cut(real,'1105',.5)));p=press(lines(real));assert.deepEqual(p.changed(),[]);
+});
+test('a price rise after ordering does not cancel the remainder list',()=>{
+ const store={},real=firstWeek(store,[100000],{mark:100000})[100000],p=open(store,W1,W2,'2026-12-28');for(const q of Object.values(p.data.order_quotes))q.price*=1.08;
+ p.type('order-holdings',lines(cut(real,'1105',.5)));p.click('order-calc');assert.equal(p.error(),'');assert.deepEqual(p.changed(),['1105']);assert.match(p.$('weekly-capital-basis').textContent,/✅ 補單/);
+});
+test('holdings corrected on the evening the list is first made are not treated as fills',()=>{
+ const store={};let p=open(store,W1,W2,'2026-12-24',[],'18:00');p.type('cap',100000);p.type('order-holdings','1101 60');p.click('order-calc');
+ p=open(store,W1,W2,'2026-12-24',[],'18:05');p.type('order-holdings','1101 60\n1102 60');p.click('order-calc');const fresh=open({},W1,W2,'2026-12-24',[],'18:05');fresh.type('cap',100000);fresh.type('order-holdings','1101 60\n1102 60');fresh.click('order-calc');
+ assert.deepEqual(p.targets(),fresh.targets());assert.doesNotMatch(p.$('weekly-capital-basis').textContent,/✅ 補單/);
+ const next=open(store,W1,W2,'2026-12-28');next.type('order-holdings',lines(cut(fresh.targets(),'1105',.5)));next.click('order-calc');assert.deepEqual(next.changed(),['1105']);
+});
+test('a partly sold stock with an arrived dividend sells only what the plan still owes',()=>{
+ const store={},real=firstWeek(store,[100000],{holdings:'1103 900',mark:100000})[100000];assert.ok(real['1103']<900);
+ const all=JSON.parse(store[week]);for(const x of all['2026-12-24'].byCapital)x.pendingHoldings=[{code:'1103',shares:50,ex_date:'2026-12-22',tradable_date:'2026-12-28'}];store[week]=JSON.stringify(all);
+ const p=open(store,W1,W2,'2026-12-28');p.type('order-holdings',lines({...real,1103:real['1103']+50+70}));p.click('order-calc');assert.equal(p.error(),'');assert.equal(p.targets()['1103'],real['1103']+50);
+});
+test('records from earlier versions keep the plan when calculate is pressed before typing the fills',()=>{
+ for(const old of ['V6.0.48','V6.0.51']){
+  const store={},holdings='1101 60\n1102 60',real=firstWeek(store,[100000],{holdings,mark:100000})[100000];strip(store,['planned_at',...(old==='V6.0.48'?['before','source']:[])]);
+  const c=JSON.parse(store.v6_order_holdings_confirmed);delete c.at;store.v6_order_holdings_confirmed=JSON.stringify(c);
+  let p=open(store,W1,W2,'2026-12-28',[],'14:50');p.click('cap-apply');assert.doesNotMatch(p.$('weekly-capital-basis').textContent,/✅ 補單/);
+  p=open(store,W1,W2,'2026-12-28',[],'15:05');p.type('order-holdings',lines(cut(real,'1105',.5)));p.click('order-calc');assert.deepEqual(p.changed(),['1105'],old);
+ }
+});
+test('fills already typed with V6.0.51 are still fills in the new version',()=>{
+ const store={},real=firstWeek(store,[100000],{mark:100000})[100000],half=cut(real,'1105',.5);let p=open(store,W1,W2,'2026-12-24',[],'15:00');p.type('order-holdings',lines(half));p.click('order-calc');
+ const all=JSON.parse(store[week]);for(const x of all['2026-12-24'].byCapital){delete x.goal;delete x.planned_at;x.holdings=Object.entries(real).map(([code,shares])=>({code,shares}));}store[week]=JSON.stringify(all);
+ const c=JSON.parse(store.v6_order_holdings_confirmed);delete c.at;delete c.first;store.v6_order_holdings_confirmed=JSON.stringify(c);
+ p=open(store,W1,W2,'2026-12-28',[],'10:00');p.click('cap-apply');assert.match(p.$('weekly-capital-basis').textContent,/✅ 補單/);assert.deepEqual(p.changed(),['1105']);assert.deepEqual(p.targets(),real);
+});
+test('an over-held list replaces the plan only after it is marked as ordered',()=>{
+ const base={},real=firstWeek(base,[100000],{mark:100000})[100000],held={...cut(real,'1105',.5),1110:real['1110']+400};
+ for(const mark of [true,false]){const store={...base};let p=open(store,W1,W2,'2026-12-28',[],'10:00');p.type('order-holdings',lines(held));p.click('order-calc');assert.equal(p.$('weekly-capital-ordered').disabled,false);const again=p.targets();assert.notDeepEqual(again,real);
+  if(mark){p.press('weekly-capital-ordered');assert.equal(p.$('weekly-capital-ordered').disabled,true);}
+  const half={...again,1110:again['1110']+90};p=open(store,W1,W2,'2026-12-28',[],'15:05');p.type('order-holdings',lines(half));p.click('order-calc');assert.equal(p.error(),'');
+  if(mark){assert.deepEqual(p.changed(),['1110']);assert.deepEqual(p.targets(),again);}else assert.match(p.$('weekly-capital-basis').textContent,/⚠/);}
+});
+test('fills outside the range of the plan are questioned',()=>{
+ const store={},real=firstWeek(store,[100000],{holdings:'1101 60\n1102 60',mark:100000})[100000],p=open(store,W1,W2,'2026-12-28');p.type('order-holdings',lines({...real,1103:real['1103']+40}));p.click('order-calc');
+ assert.match(p.$('weekly-capital-basis').textContent,/測試1103 填 .*請確認有沒有打錯/);p.type('order-holdings',lines(cut(real,'1105',.5)));p.click('order-calc');assert.doesNotMatch(p.$('weekly-capital-basis').textContent,/⚠/);
+});
+test('replacing a marked plan before the matching is pointed out',()=>{
+ const store={};firstWeek(store,[100000],{holdings:'1101 60\n1102 60',mark:100000});const p=open(store,W1,W2,'2026-12-23',[],'21:30');p.type('order-holdings','1101 60\n1102 500');p.click('order-calc');assert.match(p.note(),/已取代你之前標記/);
+});
+test('an unmarked list from estimated holdings says it cannot be used as a remainder',()=>{
+ const store={};let p=open(store,W1,W2,'2026-12-23');p.type('cap-previous',90000);p.type('cap',100000);p.click('cap-apply');const real=p.targets();
+ p=open(store,W1,W2,'2026-12-24',[],'18:00');p.type('order-holdings',lines(real));p.click('order-calc');assert.match(p.$('weekly-capital-basis').textContent,/不是補單/);
+});
+test('a tab that never had holdings also uses the fills confirmed in another tab',()=>{
+ const store={},real=firstWeek(store,[100000],{mark:100000})[100000],a=open(store,W2,W3,'2026-12-30');a.type('cap',101000);a.click('cap-apply');const plan=a.targets();
+ const late=open(store,W2,W3,'2026-12-31',[],'18:00'),b=open(store,W2,W3,'2026-12-31',[],'18:00');b.type('order-holdings',lines(plan));b.click('order-calc');late.click('cap-apply');assert.deepEqual(late.changed(),[]);assert.match(late.$('weekly-capital-basis').textContent,/✅ 補單/);assert.ok(real);
+});
+test('a plan first made at the weekend without marking it still gets its remainder list',()=>{
+ const store={};let p=open(store,W1,W2,'2026-12-27',[],'20:00');p.type('cap',100000);p.type('order-holdings','空手');p.click('order-calc');const real=p.targets();
+ p=open(store,W1,W2,'2026-12-28',[],'15:00');p.click('cap-apply');assert.match(p.$('weekly-capital-basis').textContent,/下單前填的持股/);
+ p.type('order-holdings',lines(cut(real,'1105',.95)));p.click('order-calc');assert.deepEqual(p.changed(),['1105']);assert.deepEqual(p.targets(),real);
+});
+test('old text brought back after a typing error is not taken as fresh fills',()=>{
+ const store={};firstWeek(store,[100000],{holdings:'1101 60',mark:100000});let p=open(store,W1,W2,'2026-12-28',[],'10:00');p.type('order-holdings','1101 六十');p.click('order-calc');
+ p=open(store,W1,W2,'2026-12-28',[],'10:05');assert.equal(p.$('order-holdings').value,'1101 60');p.click('cap-apply');assert.doesNotMatch(p.$('weekly-capital-basis').textContent,/✅ 補單/);assert.match(p.$('weekly-capital-basis').textContent,/下單前填的持股/);
+});
+test('an older tab uses the fills confirmed later in another tab',()=>{
+ const store={},real=firstWeek(store,[100000],{mark:100000})[100000];let a=open(store,W1,W2,'2026-12-24',[],'15:00');a.type('order-holdings',lines(cut(real,'1105',.5)));a.click('order-calc');
+ const b=open(store,W1,W2,'2026-12-28',[],'15:05');b.type('order-holdings',lines(real));b.click('order-calc');a.click('cap-apply');assert.deepEqual(a.changed(),[]);
+});
+test('damaged saved records are skipped instead of breaking the page',()=>{
+ for(const bad of [[null],[{capital:1,holdings:[null]}],'x',null]){const store={[week]:JSON.stringify({'2026-12-24':{byCapital:bad}})},p=open(store,W1,W2,'2026-12-23');p.type('cap',100000);p.type('order-holdings','空手');p.click('order-calc');assert.equal(p.error(),'');}
+ const store={},real=firstWeek(store,[100000],{mark:100000})[100000],all=JSON.parse(store[week]);Object.assign(all['2026-12-24'].byCapital[0],{goal:{},retry:{},planned_at:5});store[week]=JSON.stringify(all);
+ const p=open(store,W1,W2,'2026-12-28');p.type('order-holdings',lines(cut(real,'1105',.5)));p.click('order-calc');assert.deepEqual(p.changed(),['1105']);
 });
 test('a held stock that cannot trade and has no conversion data is called out',()=>{
  const halted=JSON.parse(JSON.stringify(W2));Object.assign(halted.actions[0],{trading_status:'SUSPENDED'});

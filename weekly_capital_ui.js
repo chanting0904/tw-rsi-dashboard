@@ -27,8 +27,17 @@
   const backupPrefix='V5備份1:',siteUrl='https://chanting0904.github.io/tw-rsi-dashboard/';
   function hashText(text){let h=0x811c9dc5;for(let i=0;i<text.length;i++){h^=text.charCodeAt(i);h=Math.imul(h,0x01000193)>>>0;}return h.toString(16).padStart(8,'0');}
   // A short code carries one saved record to another device; the signal hash ties it to the exact week it was made for.
+  const pairs=list=>list.map(x=>[x.code,x.shares]),unpair=list=>list.map(([code,shares])=>({code,shares}));
+  const sameShares=(a,b)=>{const text=l=>JSON.stringify(l.filter(h=>h.shares).map(h=>h.code+' '+h.shares).sort());return text(a)===text(b);};
+  // 下單當時的計畫：目標股數、當時的原有股數、待領配股。
+  const packPlan=x=>({h:pairs(x.holdings),p:x.pendingHoldings??null,...(x.before?{b:pairs(x.before)}:{})});
+  const isPairs=l=>Array.isArray(l)&&l.every(x=>Array.isArray(x)&&typeof x[0]==='string'&&Number.isSafeInteger(x[1])&&x[1]>=0)&&new Set(l.map(x=>x[0])).size===l.length;
+  function unpackPlan(x){
+    if(!isPairs(x?.h)||(x.b!==undefined&&!isPairs(x.b))||!(Array.isArray(x.p)||x.p===null))throw Error('備份碼格式不正確。');
+    return {holdings:unpair(x.h),...(x.b?{before:unpair(x.b)}:{}),...(x.p?{pendingHoldings:x.p}:{})};
+  }
   function backupCode(record){
-    const json=JSON.stringify({d:record.rebalance_date,c:record.capital,h:record.holdings.map(x=>[x.code,x.shares]),p:record.pendingHoldings??null,k:hashText(record.signal_basis)})
+    const json=JSON.stringify({d:record.rebalance_date,c:record.capital,...packPlan(record),...(record.planned_at?{t:record.planned_at}:{}),...(record.goal?{g:packPlan(record.goal)}:{}),k:hashText(record.signal_basis)})
       .replace(/[\u0080-￿]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
     return backupPrefix+root.btoa(json).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
   }
@@ -37,21 +46,31 @@
     if(!match)throw Error('找不到備份碼，請貼上含有「'+backupPrefix+'」的整段文字。');
     let body;
     try{const s=match[1].replace(/-/g,'+').replace(/_/g,'/');body=JSON.parse(root.atob(s+'==='.slice((s.length+3)%4)));}catch(_){throw Error('備份碼不完整，請重新複製整段。');}
-    if(typeof body?.d!=='string'||!Number.isFinite(body.c)||!Array.isArray(body.h)||!(Array.isArray(body.p)||body.p===null)||typeof body.k!=='string'
-      ||!body.h.every(x=>Array.isArray(x)&&typeof x[0]==='string'&&Number.isSafeInteger(x[1])&&x[1]>=0))throw Error('備份碼格式不正確。');
-    const signal=signals.find(s=>s?.rebalance_date===body.d&&hashText(snapshotBasis(s))===body.k);
+    if(typeof body?.d!=='string'||!Number.isFinite(body.c)||!Array.isArray(body.h)||typeof body.k!=='string'
+      ||(body.t!==undefined&&!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(body.t)))throw Error('備份碼格式不正確。');
+    const plain=unpackPlan(body),signal=signals.find(s=>s?.rebalance_date===body.d&&hashText(snapshotBasis(s))===body.k);
     if(!signal)throw Error('這組備份碼是 '+body.d+' 的紀錄，和網頁目前的上週或本週資料對不上，無法使用。');
-    const record={schema:1,rebalance_date:body.d,capital:body.c,holdings:body.h.map(([code,shares])=>({code,shares})),price_policy:pricePolicy,signal_basis:snapshotBasis(signal)};
-    if(body.p!==null)record.pendingHoldings=body.p;
+    const record={schema:1,rebalance_date:body.d,capital:body.c,...plain,price_policy:pricePolicy,signal_basis:snapshotBasis(signal)};
+    if(body.t)record.planned_at=body.t;
+    if(body.g!==undefined)record.goal=unpackPlan(body.g);
     return record;
   }
   root.initWeeklyCapital=function({data,money,isReady=()=>true,onChange=()=>{},getActual=()=>null,today=()=>new Date(Date.now()+8*3600e3).toISOString().slice(0,10),
-    clock=()=>new Date(Date.now()+8*3600e3).toISOString().slice(11,16)}){
+    now=()=>new Date(Date.now()+8*3600e3).toISOString().slice(0,16)}){
     const $=id=>document.getElementById(id),key='v4_weekly_capital_snapshots_v1';
     let plan=null,record=null,saved={};
     const addback=data.capital_addback||[],resumed=()=>addback.some(x=>x.resume_date<=today());
     // 每次都重讀：另一個分頁可能剛存了紀錄或標記，不可用這一頁的舊內容蓋掉。
-    function reload(){try{const value=JSON.parse(localStorage.getItem(key)||'{}');saved=value&&!Array.isArray(value)&&typeof value==='object'?value:{};}catch(_){}}
+    // 瀏覽器裡的紀錄壞掉時只丟掉壞的部分，不可讓整頁停住。
+    const isHoldings=l=>Array.isArray(l)&&l.every(h=>h&&typeof h==='object'&&Number.isFinite(Number(h.shares))),isPlan=x=>!!x&&isHoldings(x.holdings)&&(x.before===undefined||isHoldings(x.before))&&(x.pendingHoldings===undefined||Array.isArray(x.pendingHoldings));
+    function usable(week){
+      if(!week||typeof week!=='object')return null;
+      if(!Array.isArray(week.byCapital))return week.holdings===undefined||isHoldings(week.holdings)?week:null;
+      return {...week,byCapital:week.byCapital.filter(x=>x&&typeof x==='object'&&(x.holdings===undefined||isHoldings(x.holdings))).map(x=>{
+        const y={...x};if(y.before!==undefined&&!isHoldings(y.before))delete y.before;if(y.goal!==undefined&&!isPlan(y.goal))delete y.goal;
+        if(y.planned_at!==undefined&&typeof y.planned_at!=='string')delete y.planned_at;return y;})};
+    }
+    function reload(){try{const value=JSON.parse(localStorage.getItem(key)||'{}');saved=value&&!Array.isArray(value)&&typeof value==='object'?Object.fromEntries(Object.entries(value).map(([week,x])=>[week,usable(x)]).filter(([,x])=>x)):{};}catch(_){}}
     reload();
     // One week may be tried with several amounts; keep each so the amount actually used can be carried.
     const savedEntries=date=>{const e=saved[date];return !e?[]:Array.isArray(e.byCapital)?e.byCapital:[e];};
@@ -70,7 +89,8 @@
       try{localStorage.setItem(key,JSON.stringify(saved));return true;}catch(_){saved=before;return false;}
     }
     // 回傳 'saved'、'kept'（保留原本較可靠的那份，沒有存這次的推算）或 false（瀏覽器無法儲存）。
-    function store(entry){
+    // fresh：使用者改照重算後的那份下單，計畫時間從現在算起。
+    function store(entry,fresh=false){
       reload();
       const date=entry.rebalance_date,list=[...savedEntries(date)],at=list.findIndex(x=>x.capital===entry.capital),same=list[at];
       if(same&&!entry.ordered){
@@ -81,6 +101,7 @@
       }
       // 同金額重算（例如週一更新未成交）仍是同一份計畫：保留第一次計算的日期。
       if(same&&entry.calculated_on)entry={...entry,calculated_on:same.calculated_on};
+      if(!fresh&&same&&Array.isArray(same.holdings)&&sharesOf(same)===sharesOf(entry))entry={...entry,planned_at:same.planned_at};
       if(same)list[at]=entry;else list.push(entry);
       const next=entry.ordered?list.map(x=>x===entry?x:{...x,ordered:undefined}):list;
       while(next.length>10)next.splice(next.findIndex((x,i)=>i>0&&!x.ordered&&x!==entry),1);
@@ -148,35 +169,43 @@
         const actualHoldings=actual?.holdings?actual.holdings.filter(h=>known.has(h.code)):null;
         const outside=actual?.holdings?actual.holdings.filter(h=>h.shares&&!known.has(h.code)).map(h=>h.code):[];
         // 目前持股不受本週總資金影響，先試算一次取得停牌股的股數，再加回總資金。
-        let capital=broker,added=null;
-        if(addback.length&&$('addback-on').checked){
+        let capital=broker,added=null,original=actualHoldings?originalPlan(current,broker,actual.at,actualHoldings):null,overfull=false;
+        const ordered=original;      // 下單當時的那份；超量重算時 original 會清掉，但總資金仍沿用它
+        // 下單當時的計畫另外留一份，不隨之後填的持股改變；持股打錯再更正，仍和同一份比。
+        const goal=original&&(original.goal||{holdings:original.holdings,before:original.before||(original.typed&&actual.first)||undefined,pendingHoldings:original.pendingHoldings}),plannedAt=original?original.planned_at:now();
+        if(original)capital=original.capital;      // 補單沿用下單時的總資金，不再加回一次
+        else if(addback.length&&$('addback-on').checked){
           const held=root.weeklyCapitalPlan({previous,current,previousCapital,capital:broker,quotes:signalQuotes(current),snapshot,adjustmentReference,actualHoldings});
           added=root.capitalAddback({broker,items:addback,rows:held.rows,rebalanceDate:current.rebalance_date});capital=added.total;
         }
-        const original=actualHoldings?originalPlan(current,capital,broker,!!added):null;
+        const make=(quotes,remainder)=>root.weeklyCapitalPlan({previous,current,previousCapital,capital,quotes,snapshot,adjustmentReference,actualHoldings,remainder});
+        let remainder=original&&{holdings:goal.holdings,before:goal.before,pending:goal.pendingHoldings,today:(actual.at||now()).slice(0,10),keep:addback.filter(x=>x.resume_date>current.rebalance_date).map(x=>x.code)};
+        // 手上股票比原計畫多太多、補完會超出上限時，改照實際持股重算整份。
+        if(remainder&&!make(signalQuotes(current),remainder).withinBudget){remainder=null;original=null;overfull=true;}
         if(!original)checkUnits(current,actualHoldings,snapshot);
-        const remainder=original&&{holdings:original.holdings,before:original.before,keep:addback.filter(x=>x.resume_date>current.rebalance_date).map(x=>x.code)};
-        const result=root.weeklyCapitalPlan({previous,current,previousCapital,capital,quotes:data.order_quotes||{},snapshot,adjustmentReference,actualHoldings,remainder});
-        if(!result.withinBudget)throw Error('受限持股或費用使配置超出本週資金／95%上限，已停止產生可執行清單。');
-        const anchor=root.weeklyCapitalPlan({previous,current,previousCapital,capital,quotes:signalQuotes(current),snapshot,adjustmentReference,actualHoldings,remainder});
+        // 補單的上限只用下單當時的股價檢查；之後股價上漲不影響還沒成交的股數。
+        if(!remainder&&!make(data.order_quotes||{}).withinBudget)throw Error('受限持股或費用使配置超出本週資金／95%上限，已停止產生可執行清單。');
+        const anchor=make(signalQuotes(current),remainder);
         if(!anchor.withinBudget)throw Error('訊號基準配置超出資金／95%上限，暫不產生可承接的清單。');
         // Show the signal-basis plan: the list on screen is exactly what next week carries.
         plan=anchor;
         const rows=[...plan.rows].filter(r=>r.current||r.target).sort(byRank);
         renderGroupedRows(rows);
         renderOverview(plan,rows);const note=remainderNote(current,capital,broker,!!added);
-        if(plan.source==='actual')$('weekly-capital-basis').textContent='本週 '+plan.date+'；'+(remainder?'✅ 補單：照你用 '+money(capital)+' 下單的那份，只列還沒成交的股數。':'✅ 原有股數用你輸入的實際持股。')+(outside.length?'⚠ '+outside.join('、')+' 不在本週策略資料，清單沒有列入，請看下方核對表。':'');
-        else $('weekly-capital-basis').textContent=(actual?.stale&&!(plan.source==='saved'&&snapshot?.actual)?'⚠ 下方留有之前輸入的持股，但本週還沒確認，所以沒有採用；請核對後按「用實際持股計算」。':'')+'上週基準 '+plan.previousDate+' → 本週 '+plan.date+'；'+(plan.source==='saved'?(carried.choices.length>1?'✅ 原有股數接續這台瀏覽器上週用 '+money(snapshot.capital)+' 算出的股數。':'✅ 原有股數接續上週。')+'上週有未成交的，請在下方更新實際持股。':'⚠ 注意：這台瀏覽器找不到上週用 '+money(plan.previousCapital)+' 算出的清單'+(savedWeek.length?'（上週資料已更新）':'')+'，原有股數是推算的，可能差幾股。請匯入上週的備份碼，或在下方輸入實際持股。');
+        if(plan.source==='actual')$('weekly-capital-basis').textContent='本週 '+plan.date+'；'+(remainder?'✅ 補單：依你 '+(actual.at?actual.at.slice(5).replace('T',' '):'之前')+' 填的持股，只列照 '+money(capital)+' 那份還沒成交的股數。'+remainderWarnings(plan.rows,goal):'✅ 原有股數用你輸入的實際持股。'+(overfull?'⚠ 手上股票比原計畫多，已重新計算整份：打錯的話請改正再算；沒有打錯、要照這份下單，請按「我照這份下單」。':beforeFill(current,broker,actual.at)?'⚠ 這是下單前填的持股；要補單，請先在下方填成交後的持股，再按「用實際持股計算」。':estimated(current,broker,actual.at)?'⚠ 這次是重新計算，不是補單：之前那份的原有股數是推算的，也沒有按「我照這份下單」；請和當時的下單紀錄核對。':'')+(snapshot?.missing?.length?'⚠ 上週補單時沒有填 '+snapshot.missing.join('、')+'，請確認這次的股數有包含原有的部分。':''))+(outside.length?'⚠ '+outside.join('、')+' 不在本週策略資料，清單沒有列入，請看下方核對表。':'');
+        else $('weekly-capital-basis').textContent=(actual?.stale&&!(plan.source==='saved'&&snapshot?.actual)?'⚠ 下方留有之前輸入的持股，但本週還沒確認，所以沒有採用；請核對後按「用實際持股計算」。':'')+'上週基準 '+plan.previousDate+' → 本週 '+plan.date+'；'+(plan.source==='saved'?(carried.choices.length>1?'✅ 原有股數接續這台瀏覽器上週用 '+money(snapshot.capital)+' 算出的股數。':'✅ 原有股數接續上週。')+(snapshot?.missing?.length?'⚠ 上週補單時沒有填 '+snapshot.missing.join('、')+'；如果還在手上，請在下方填實際持股再算，否則會列成新買。':'')+'上週有未成交的，請在下方更新實際持股。':'⚠ 注意：這台瀏覽器找不到上週用 '+money(plan.previousCapital)+' 算出的清單'+(savedWeek.length?'（上週資料已更新）':'')+'，原有股數是推算的，可能差幾股。請匯入上週的備份碼，或在下方輸入實際持股。');
         // 減資由上面的勾選框加回；其他停牌（例如拆股）沒有官方換股資料可先算，只提醒。
         const halted=rows.filter(r=>r.current&&!addback.some(x=>x.code===r.code)&&!['TRADABLE','OUTSIDE_TARGET',undefined].includes((current.actions||[]).find(a=>String(a.stock_code)===r.code)?.trading_status));
         if(halted.length)$('weekly-capital-basis').textContent+='⚠ '+halted.map(r=>r.name).join('、')+' 目前不能交易：App 的總資產如果沒有包含，請自己加上再計算。';
         $('weekly-capital-error').textContent='';$('weekly-capital-results').hidden=false;
-        if(addback.length)$('addback-note').textContent=added?.rows.length?'本週總資金 ＝ 你填的 '+money(broker)+added.rows.map(r=>' ＋ '+r.name+' '+r.after+' 股 × '+r.reference+' 元（'+money(r.stock)+'）'+(r.refund?' ＋ 待退股款 '+money(r.refund):'')).join('')+' ＝ '+money(capital):added?'你的持股沒有這檔，沒有加任何金額。':'沒有加回，直接使用你填的 '+money(broker)+'。';
-        record={...anchor.snapshot,...(addback.length?{input_capital:broker,addback:!!added}:{}),...(plan.source==='actual'||(plan.source==='saved'&&snapshot?.actual)?{actual:true}:{}),...(plan.source==='actual'?{typed:true}:{}),previous_capital:previousInput||null,calculated_on:today(),price_policy:pricePolicy,signal_basis:snapshotBasis(current),source:remainder?original.source:plan.source};
+        if(addback.length)$('addback-note').textContent=ordered?'沿用下單時的總資金 '+money(capital)+'。':added?.rows.length?'本週總資金 ＝ 你填的 '+money(broker)+added.rows.map(r=>' ＋ '+r.name+' '+r.after+' 股 × '+r.reference+' 元（'+money(r.stock)+'）'+(r.refund?' ＋ 待退股款 '+money(r.refund):'')).join('')+' ＝ '+money(capital):added?'你的持股沒有這檔，沒有加任何金額。':'沒有加回，直接使用你填的 '+money(broker)+'。';
+        record={...anchor.snapshot,...(goal?{goal}:{}),
+          planned_at:plannedAt,...(remainder?{missing:missingRows(plan.rows,goal).map(r=>r.name)}:{}),...(ordered?(ordered.input_capital===undefined?{}:{input_capital:ordered.input_capital,addback:ordered.addback}):addback.length?{input_capital:broker,addback:!!added}:{}),...(plan.source==='actual'||(plan.source==='saved'&&snapshot?.actual)?{actual:true}:{}),...(plan.source==='actual'?{typed:true}:{}),previous_capital:previousInput||null,calculated_on:today(),price_policy:pricePolicy,signal_basis:snapshotBasis(current),source:remainder?original.source:plan.source};
         if(plan.source==='saved'&&carried.chosen&&carried.named)confirmCarried(previous.rebalance_date,carried.named);
+        const older=savedEntries(record.rebalance_date).find(x=>x.capital===record.capital&&Array.isArray(x.holdings)),replaced=!remainder&&!overfull&&plan.source==='actual'&&older?.ordered&&sharesOf(older)!==sharesOf(record);
         const stored=store(record);record.ordered=stored==='saved'&&!!savedEntries(record.rebalance_date).find(x=>x.capital===record.capital)?.ordered;
         if(!stored)$('weekly-capital-error').textContent='本次計算有效，但瀏覽器無法儲存股數；請按「存到 Telegram」或「複製備份碼」保存，下週貼回。';
-        $('weekly-capital-summary').textContent=stored==='kept'?'⚠ 這份是沒有實際持股的推算，和之前用 '+money(record.capital)+' 記住的那份股數不同。下週仍接續記住的那份；要照這份下單，請按「我照這份下單」。':note||trialNote(current);showOrdered();
+        $('weekly-capital-summary').textContent=stored==='kept'?'⚠ 這份是沒有實際持股的推算，和之前用 '+money(record.capital)+' 記住的那份股數不同。下週仍接續記住的那份；要照這份下單，請按「我照這份下單」。':replaced?'⚠ 這份已取代你之前標記的那份。如果只是持股打錯，請改正再算一次。':note||trialNote(current);if(overfull){record.ordered=false;record.replaces=true;}showOrdered();
         onChange();
       }catch(error){plan=null;resetSummary();$('weekly-capital-error').textContent=error.message;onChange();}
     }
@@ -186,21 +215,65 @@
     const distinct=date=>carriedChoices(recorded(date),NaN);
     // 清單固定用基準日股價計算；調倉後改填當下的總資產，會多出不該有的買賣。
     function remainderNote(current,capital,broker,added){
-      if(today()<current.rebalance_date)return '';
-      const before=savedEntries(current.rebalance_date).filter(x=>Array.isArray(x.holdings)&&(!x.calculated_on||x.calculated_on<=current.rebalance_date)),ordered=savedEntries(current.rebalance_date).filter(x=>x.ordered);
+      if(!current.rebalance_date||today()<current.rebalance_date)return '';
+      const before=savedEntries(current.rebalance_date).filter(x=>Array.isArray(x.holdings)&&(!x.calculated_on||x.calculated_on<=nextFill(current.rebalance_date+'T00:00').slice(0,10))),ordered=savedEntries(current.rebalance_date).filter(x=>x.ordered);
       const planned=ordered.length?ordered:before,same=planned.some(x=>x.capital===capital||(x.input_capital===broker&&!!x.addback===added));
       if(!planned.length)return '⚠ 本週總資金要填 '+current.price_basis_date+' 收盤時的總資產。填成現在的總資產，會多出不需要的買賣。';
       if(!same)return '⚠ 本週清單之前是用 '+planned.map(x=>money(x.capital)).join('、')+' 算的，這次是 '+money(capital)+'。如果只是要補未成交的部分，請填回實際下單的那個金額；改填現在的總資產會多出不需要的買賣。真的要改照這份下單，請按「我照這份下單」。';
       return ordered.length||carriedChoices(planned,NaN).choices.length===1?'':'⚠ 這週用過 '+planned.map(x=>money(x.capital)).join('、')+' 試算，補單請用實際下單的那個金額，並按「我照這份下單」。';
     }
-    // 盤後零股 14:30 撮合後填的持股是成交結果：目標沿用當時下單的那份，不重算整份計畫。
+    // 盤後零股 14:30 撮合後才填的持股是成交結果：目標沿用當時下單的那份，不重算整份計畫。
     // 找不到、金額不同，或當時的原有股數是推算的，仍照填入的持股重算。
-    function originalPlan(current,capital,broker,added){
-      if(today()<current.rebalance_date||(today()===current.rebalance_date&&clock()<'14:30'))return null;
+    const closed=new Set([...(data.holidays||[]),...(data.closures||[])]);
+    // 某個時間之後的第一次盤後撮合；調倉日臨時休市時順延到下一個交易日。
+    function nextFill(time){
+      const day=new Date(time.slice(0,10)+'T00:00:00Z');if(time.slice(11)>='14:30')day.setUTCDate(day.getUTCDate()+1);
+      while([0,6].includes(day.getUTCDay())||closed.has(day.toISOString().slice(0,10)))day.setUTCDate(day.getUTCDate()+1);
+      return day.toISOString().slice(0,10)+'T14:30';
+    }
+    const settled=(current,at=now())=>!!current.rebalance_date&&typeof at==='string'&&at>=nextFill(current.rebalance_date+'T00:00');
+    // 撮合時間已過，但持股是撮合前填的：清單還沒扣掉已成交的股數。
+    function beforeFill(current,broker,at){
+      if(!settled(current))return false;
+      const mine=recorded(current.rebalance_date).find(x=>x.planned_at&&(x.input_capital===broker||x.capital===broker)),filled=mine?nextFill(mine.planned_at):'';
+      return !settled(current,at)||(!!filled&&now()>=filled&&at<filled);
+    }
+    // 已過撮合，但同金額的那份是推算的、又沒標記，所以不能拿來補單。
+    function estimated(current,broker,at){
+      return settled(current,at)&&recorded(current.rebalance_date).some(x=>(x.input_capital===broker||x.capital===broker)&&!x.ordered&&!x.actual&&x.source==='reconstructed');
+    }
+    // 原計畫裡原本就有、之後也要留著，這次卻沒填的股票。
+    function missingRows(rows,goal){
+      const has=(list,code)=>list.some(h=>h.code===code&&h.shares);
+      return rows.filter(r=>!r.current&&has(goal.holdings,r.code)&&has(goal.before||goal.holdings,r.code));
+    }
+    function remainderWarnings(rows,goal){
+      const planned=Object.fromEntries(goal.holdings.map(h=>[h.code,h.shares])),notes=[];
+      const missing=missingRows(rows,goal).map(r=>r.name);
+      if(missing.length)notes.push('⚠ 你這次沒有填 '+missing.join('、')+'，但原計畫有；如果還在手上，請補填再算一次。');
+      const unsure=goal.before?[]:rows.filter(r=>r.current&&r.target===r.current&&r.current!==(planned[r.code]||0)).map(r=>r.name+' 手上 '+r.current+'、原計畫 '+(planned[r.code]||0)+' 股');
+      if(!goal.before)notes.push('⚠ 這份是舊紀錄，分不出部分成交（包含新買只成交一部分）；'+(unsure.length?'請自行核對：'+unsure.join('；')+'。':'請自行核對股數。'));
+      const near=(r,list)=>(list.find(h=>h.code===r.code)?.shares||0),waiting=new Set((goal.pendingHoldings||[]).map(x=>String(x.code)));
+      const odd=goal.before?rows.filter(r=>{const a=near(r,goal.before),b=planned[r.code]||0,slack=Math.max(a,b)*.01;return r.current&&(a||b)&&!waiting.has(r.code)&&(r.current<Math.min(a,b)-slack||r.current>Math.max(a,b)+slack);}):[];
+      if(odd.length)notes.push('⚠ '+odd.map(r=>{const a=near(r,goal.before),b=planned[r.code]||0;return r.name+' 填 '+r.current+' 股，原計畫是 '+(a===b?a:a+' → '+b)+' 股';}).join('；')+'。請確認有沒有打錯；那份計畫如果沒有下單，請按「清除股數紀錄」後重填持股再算。');
+      const rights=rows.filter(r=>r.change>0&&(goal.pendingHoldings||[]).some(x=>String(x.code)===r.code&&x.tradable_date&&x.tradable_date<=today())).map(r=>r.name);
+      if(rights.length)notes.push('⚠ '+rights.join('、')+' 有配股入帳，要補買的股數請自行核對，下週請重新填一次實際持股。');
+      return notes.join('');
+    }
+    function originalPlan(current,broker,at,typed){
+      // V6.0.50、51 沒有記填寫時間：填的持股和下單前不同，就是成交後填的。
+      const undated=at===null&&settled(current);
+      if(!undated&&!settled(current,at))return null;
+      const added=addback.length>0&&$('addback-on').checked;
       const known=new Set((current.actions||[]).map(a=>String(a.stock_code))),list=recorded(current.rebalance_date),ordered=list.filter(x=>x.ordered);
-      const planned=(ordered.length?ordered:list.filter(x=>x.calculated_on&&x.calculated_on<=current.rebalance_date&&(x.actual||x.source==='saved')))
-        .filter(x=>x.holdings.every(h=>known.has(String(h.code)))&&(x.capital===capital||(x.input_capital===broker&&!!x.addback===added)));
-      return planned.length===1?planned[0]:null;
+      const matches=x=>x.input_capital===broker||x.capital===broker,lastDay=nextFill(current.rebalance_date+'T00:00').slice(0,10);
+      // 標記改到別的金額時，同金額、已補過單的那份仍可用。
+      const continued=ordered.some(matches)?[]:list.filter(x=>x.goal&&matches(x));
+      let planned=(continued.length?continued:ordered.length?ordered:list.filter(x=>(x.planned_at||(x.calculated_on&&x.calculated_on<=lastDay))&&(x.actual||x.source==='saved')))
+        .filter(x=>x.holdings.every(h=>known.has(String(h.code)))&&matches(x));
+      planned=planned.filter(x=>undated?x.before&&!x.planned_at&&!sameShares(x.before,typed):!x.planned_at||at>=nextFill(x.planned_at));
+      const exact=planned.length>1?planned.filter(x=>x.input_capital===broker&&!!x.addback===added):planned;
+      return exact.length===1?exact[0]:null;
     }
     // 停牌換股前後，同一檔有兩種股數；填成另一種會算出錯的買賣，先停下來問。
     function checkUnits(current,holdings,snapshot){
@@ -213,6 +286,7 @@
     }
     function trialNote(current){
       const {choices,entry}=distinct(current.rebalance_date);
+      if(entry?.ordered&&record&&!record.ordered&&!record.replaces&&sharesOf(entry)!==sharesOf(record))return '⚠ 你標記的是 '+money(entry.input_capital??entry.capital)+' 那份；要改照這份下單，請按「我照這份下單」。';
       return choices.length>1&&!entry?'這週已用 '+amounts(choices)+' 各試算過。決定照哪一份下單後，請在那份清單按「我照這份下單」，下週才會自動接續正確的股數。':'';
     }
     function showOrdered(){
@@ -249,8 +323,8 @@
     });
     $('weekly-capital-ordered').addEventListener('click',()=>{
       if(!record||!plan)return;
-      const next={...record,ordered:true};
-      if(store(next)!=='saved'){$('weekly-capital-copy-note').textContent='瀏覽器無法儲存標記，請改用「存到 Telegram」保存。';return;}
+      const {goal,replaces,...plain}=record,next=replaces?{...plain,planned_at:now(),ordered:true}:{...record,ordered:true};
+      if(store(next,!!replaces)!=='saved'){$('weekly-capital-copy-note').textContent='瀏覽器無法儲存標記，請改用「存到 Telegram」保存。';return;}
       record=next;showOrdered();$('weekly-capital-summary').textContent='';
       $('weekly-capital-copy-note').textContent='已記住這份是實際下單的，下週會自動接續；之後再試算其他金額也不受影響。';
     });

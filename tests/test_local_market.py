@@ -8,7 +8,7 @@ import unittest
 import zlib
 import hashlib
 from unittest.mock import patch
-from sync_market import apply_manual_actions, forget_upcoming_reductions, save_references, unexplained_jumps, update_financials
+from sync_market import apply_manual_actions, forget_reductions, save_references, unexplained_jumps, update_financials
 
 import pandas as pd
 
@@ -140,11 +140,11 @@ class OfficialInputTests(unittest.TestCase):
             store = MarketStore(folder)
             rows = lambda: store.db.execute('SELECT day,code,before,reference FROM references_by_date ORDER BY day').fetchall()
             for day in ('115/12/18', '115/12/21'):
-                forget_upcoming_reductions(store, 'reduction:TWSE', '2026-12-14')
+                forget_reductions(store, 'reduction:TWSE', '2026-12-14')
                 save_references(store, document(day), 'reduction:TWSE', 'test', '2026-12-09', '2026-12-28', '2026-12-14')
             self.assertEqual(rows(), [('2026-12-14', '2431', 7.91, 10.87), ('2026-12-21', '6108', 33.6, 43.71)])
             self.assertEqual(store.db.execute("SELECT DISTINCT day FROM values_by_date WHERE code='6108'").fetchall(), [('2026-12-21',)])
-            forget_upcoming_reductions(store, 'reduction:TWSE', '2026-12-14')
+            forget_reductions(store, 'reduction:TWSE', '2026-12-14')
             save_references(store, document('115/12/21', '--'), 'reduction:TWSE', 'test', '2026-12-09', '2026-12-28', '2026-12-14')
             self.assertEqual(rows(), [('2026-12-14', '2431', 7.91, 10.87)])
             store.close()
@@ -156,7 +156,34 @@ class OfficialInputTests(unittest.TestCase):
             save_references(store, {'stat': 'OK', 'fields': fields, 'data': [['115/11/09', '1234', 'test', '500', '50']]},
                             'parvalue:TWSE', 'test', '2026-11-06', '2026-11-09')
             self.assertEqual(store.db.execute('SELECT before,reference FROM references_by_date').fetchall(), [(500, 50)])
-            self.assertEqual(store.db.execute('SELECT COUNT(*) FROM values_by_date').fetchone()[0], 0)
+            # 面額變更預告改期時清掉舊日期，但不可動到減資預告；反之亦然。
+            reduction = {'stat': 'OK', 'fields': [*fields, '減資原因'], 'data': [['115/11/16', '2431', 'test', '7.91', '10.87', '彌補虧損']]}
+            save_references(store, reduction, 'reduction:TWSE', 'test', '2026-11-06', '2026-11-30', '2026-11-06')
+            codes = lambda: [c for (c,) in store.db.execute('SELECT code FROM references_by_date ORDER BY code')]
+            forget_reductions(store, 'parvalue:TWSE', '2026-11-06')
+            self.assertEqual(codes(), ['2431'])
+            forget_reductions(store, 'reduction:TWSE', '2026-11-06')
+            self.assertEqual(codes(), [])
+            store.close()
+
+    def test_effective_reduction_missing_from_the_official_table_is_kept(self):
+        from sync_market import restore_reductions, saved_reductions
+        fields = ['恢復買賣日期', '股票代號', '名稱', '停止買賣前收盤價格', '恢復買賣參考價', '減資原因']
+        document = lambda *rows: {'stat': 'OK', 'fields': fields, 'data': [[day, code, 'x', '7.91', '10.87', '彌補虧損'] for day, code in rows]}
+        with tempfile.TemporaryDirectory() as folder:
+            store = MarketStore(folder)
+            def refresh(rows, through):
+                kept = saved_reductions(store, 'reduction:TWSE', '2026-10-23', through)
+                forget_reductions(store, 'reduction:TWSE', '2026-10-23')
+                save_references(store, document(*rows), 'reduction:TWSE', 'test', '2026-10-23', '2027-01-20', through)
+                restore_reductions(store, 'reduction:TWSE', '2026-10-23', kept)
+                return store.db.execute('SELECT day,code FROM references_by_date ORDER BY code').fetchall()
+            first = refresh([('115/12/14', '2431'), ('115/12/28', '6108')], '2026-12-24')
+            self.assertEqual(first, [('2026-12-14', '2431'), ('2026-12-28', '6108')])
+            # 12/28 臨時休市、順延到 12/29：只留新日期；2431 整檔漏回：已生效的保留。
+            self.assertEqual(refresh([('115/12/29', '6108')], '2026-12-28'), [('2026-12-14', '2431'), ('2026-12-29', '6108')])
+            self.assertEqual(refresh([], '2026-12-29'), [('2026-12-14', '2431'), ('2026-12-29', '6108')])
+            self.assertEqual(store.db.execute("SELECT COUNT(*) FROM values_by_date WHERE code='2431'").fetchone()[0], 3)
             store.close()
 
     def test_unexplained_jump_is_caught_until_a_reference_explains_it(self):
@@ -362,7 +389,7 @@ class CorporateReferenceTests(unittest.TestCase):
         rows, values = self.saved('parvalue:TPEx', self.PAR_FIELDS,
             ['1151228', '6870', '騰雲            ', '531.00', '132.75', '146.00', '119.50', '133.00', '<table></table>'])
         self.assertEqual(rows, [('2026-12-28', '6870', 531.0, 132.75)])
-        self.assertEqual(values, {})
+        self.assertEqual(values['capital_reduction_otc:減資原因'], '面額變更')
 
     def test_otc_split_no_longer_looks_like_an_unexplained_jump(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -468,7 +495,7 @@ class AnnouncementYearRolloverTests(unittest.TestCase):
                 patch.object(sync_market, 'is_trading', lambda d, h=None: d.weekday() < 5), \
                 patch.object(sync_market, 'quote_rows', lambda document, market, date: [(date, '2330', 10, 10, 10, 10, 1)]), \
                 patch.object(sync_market, 'save_references', lambda *_: None), \
-                patch.object(sync_market, 'forget_upcoming_reductions', lambda *_: None), \
+                patch.object(sync_market, 'forget_reductions', lambda *_: None), patch.object(sync_market, 'saved_reductions', lambda *_: {}), \
                 patch.object(sync_market, 'apply_manual_actions', stop):
             try:
                 sync_market.refresh(through=day, getter=getter)

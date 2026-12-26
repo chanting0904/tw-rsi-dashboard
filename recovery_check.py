@@ -27,7 +27,8 @@ def recovery_mode(today=None, *, evening=False, daily=False, now=None):
                        if execution_day else None)
         due = execution_day is not None and scheduled_day == release_day and today <= execution_day
     else:
-        due = today == execution_day
+        # 下午 2 點後、下週調倉日緊接在後時，流程已改準備下週計畫；那要等收盤行情，交給晚間排程。
+        due = today == execution_day and plan_execution_day(today, holidays, now=now) == today
     if not due:
         return ("daily", "只更新日常行情") if daily else ("skip", "今天不是本週發布或補救日")
     gate = evaluate(today=today, notify=False) if not evening else evaluate(today=scheduled_day, notify=False)

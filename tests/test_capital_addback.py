@@ -36,6 +36,13 @@ class CapitalAddbackTests(unittest.TestCase):
         item, = addback_items(signal('2026-12-18', '2026-12-17', 700), signal('2026-12-11', '2026-12-10', 1000), event)
         self.assertEqual((item['ratio'], item['refund']), (.7, 0.))
 
+    def test_split_during_suspension_uses_the_exact_exchange_rate(self):
+        event = {'6108': dict(resume_date='2026-12-18', reason='面額變更', before=145.5, reference=36.38)}
+        item, = addback_items(signal('2026-12-18', '2026-12-17', 4000), signal('2026-12-11', '2026-12-10', 1000), event)
+        self.assertEqual((item['ratio'], item['refund']), (4., 0.))
+        event['6108'].update(reason='彌補虧損', before=7.0, reference=10.0)
+        self.assertEqual(len(addback_items(signal('2026-12-18', '2026-12-17', 16), signal('2026-12-11', '2026-12-10', 23), event)), 1)   # 23×0.7 捨去
+
     def test_official_database_is_read_and_optional(self):
         with tempfile.TemporaryDirectory() as folder:
             self.assertEqual(official_reductions(folder, '2026-12-18'), {})

@@ -79,6 +79,35 @@ class ExRightsFlowTests(unittest.TestCase):
         nav=result['nav']['nav'];fees=result['trades_df'].loc[result['trades_df']['date']==ctx.live_day,'fee'].fillna(0).sum()
         self.assertAlmostEqual(nav.loc['2026-01-08']-fees,nav.loc['2026-01-09'],delta=bought*.01)
 
+    def test_split_resuming_on_rebalance_day_converts_the_whole_holding(self):
+        ctx=reduction_context(reference=8.4,reason='面額變更');result=run(ctx,end=ctx.live_day)
+        bought=int(result['trades_df'].query("side=='BUY' and code=='2400'")['shares'].iloc[0])
+        adjusted=result['trades_df'].query("side=='SHARE_ADJUST' and code=='2400'")
+        self.assertEqual(int(adjusted['shares'].sum()),bought*3)
+        self.assertEqual(ctx.close.at[ctx.live_day,'2400'],8.4)
+        self.assertFalse(result['receivables'])
+        nav=result['nav']['nav'];fees=result['trades_df'].loc[result['trades_df']['date']==ctx.live_day,'fee'].fillna(0).sum()
+        self.assertAlmostEqual(nav.loc['2026-01-08']-fees,nav.loc['2026-01-09'],delta=.01)
+
+    def test_conversion_missed_on_the_snapshot_day_stops_the_next_plan(self):
+        from v5_engine.live_model import check_seed_actions
+        day=pd.Timestamp('2026-01-09')
+        seed=dict(date='2026-01-09',positions={'2400':dict(shares=100,entry_d='2026-01-02')},previous_signal=dict(actions=[dict(stock_code='2400',price_kind='CLOSE')]))
+        events={day:{'2400':dict(ratio=4.,kind='SPLIT_FACTOR'),'9999':dict(ratio=2.)}}
+        with self.assertRaisesRegex(ValueError,'2400'):check_seed_actions(events,seed)
+        check_seed_actions({day:{'2400':dict(cash=1.)}},seed)
+        seed['previous_signal']['actions'][0]['price_kind']='EX_RIGHTS_REFERENCE';check_seed_actions(events,seed)
+        seed['previous_signal']['actions'][0]['price_kind']='CLOSE';seed['positions']['2400']['entry_d']='2026-01-09';check_seed_actions(events,seed)
+
+    def test_event_already_in_a_postponed_plan_is_not_applied_again(self):
+        from v5_engine.live_model import events_after_seed
+        planned,actual=pd.Timestamp('2026-01-09'),pd.Timestamp('2026-01-12')
+        seed=dict(date='2026-01-09',previous_signal=dict(actions=[dict(stock_code='2400',price_kind='EX_RIGHTS_REFERENCE'),dict(stock_code='2401',price_kind='CLOSE')]))
+        events={actual:{'2400':dict(ratio=4.),'2401':dict(cash=1.)}}
+        self.assertEqual(events_after_seed(events,seed,{actual:planned}),{actual:{'2401':dict(cash=1.)}})
+        self.assertEqual(len(events[actual]),2)
+        self.assertIs(events_after_seed(events,seed,{}),events)
+
     def test_loss_reduction_resuming_on_rebalance_day_has_no_cash_refund(self):
         ctx=reduction_context(reference=48.,reason='彌補虧損');result=run(ctx,end=ctx.live_day)
         event=ctx.corporate_events[ctx.live_day]['2400']

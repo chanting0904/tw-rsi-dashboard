@@ -64,6 +64,33 @@ def validate_published_carry(previous, current):
         raise ValueError('已發布持股承接驗證失敗：'+reply['error'])
 
 
+def events_after_seed(events, seed, closure_moves):
+    """調倉日臨時休市、計畫順延成交：原計畫已算過的換股與股利，順延後第一個交易日不可再算一次。"""
+    day = pd.Timestamp(seed['date'])
+    sessions = [actual for actual, planned in (closure_moves or {}).items() if pd.Timestamp(planned) == day]
+    applied = {str(a['stock_code']) for a in seed.get('previous_signal', {}).get('actions', []) if a.get('price_kind') == 'EX_RIGHTS_REFERENCE'}
+    if not events or not sessions or not applied:
+        return events
+    result = dict(events)
+    for actual in map(pd.Timestamp, sessions):
+        if actual in result:
+            result[actual] = {code: item for code, item in result[actual].items() if code not in applied}
+    return result
+
+
+def check_seed_actions(events, seed):
+    """快照日當天的減資、面額變更或配股，若在前一晚還不知道，計畫就沒有換股；下週從隔天算起，永遠補不回來，必須停下來。"""
+    day = pd.Timestamp(seed['date'])
+    applied = {str(a['stock_code']) for a in seed.get('previous_signal', {}).get('actions', []) if a.get('price_kind') == 'EX_RIGHTS_REFERENCE'}
+    missed = [code for code, item in (events or {}).get(day, {}).items()
+              if code in seed['positions'] and code not in applied and seed['positions'][code].get('shares', 0) > 0
+              and pd.Timestamp(seed['positions'][code]['entry_d']) < day
+              and not (item.get('kind') == 'STOCK_DIVIDEND' and seed['positions'][code].get('locked_shares', 0) >= seed['positions'][code]['shares'])
+              and ('unresolved_factor' in item or abs(float(item.get('ratio', 1.)) - 1) > 1e-8)]
+    if missed:
+        raise ValueError(f"上週持股在 {day.date()} 有換股或配股，但當時的計畫沒有算到，停止產生計畫：{'、'.join(sorted(missed))}")
+
+
 def load_seed(root):
     path=Path(root)/'live_model_seed.json'
     if not path.exists():

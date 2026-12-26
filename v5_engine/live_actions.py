@@ -29,8 +29,8 @@ def prepare_live_actions(ctx):
             continue
         if not required:continue
         previous=ctx.close.at[basis,code] if code in ctx.close.columns else float('nan')
-        reduction=str(event.get('kind','')).endswith('CAPITAL_REDUCTION')
-        # 減資換股期間停牌，訊號日沒有收盤；改用交易所公布的停牌前收盤與恢復買賣參考價。
+        reduction=str(event.get('kind','')).endswith(('CAPITAL_REDUCTION','PAR_VALUE_CHANGE'))
+        # 減資或面額變更換股期間停牌，訊號日沒有收盤；改用交易所公布的停牌前收盤與恢復買賣參考價。
         if reduction:previous=event.get('before',float('nan'))
         if pd.isna(previous) or previous<=0:
             ctx.live_action_unverified.append(code)

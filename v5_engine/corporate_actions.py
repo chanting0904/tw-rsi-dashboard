@@ -65,6 +65,37 @@ def cash_reduction_terms(before, reference, par=10.):
     return ratio, par*(1-ratio)
 
 
+def period_text(value):
+    return '' if value is None or value != value else str(value).strip()
+
+
+def par_value_ratio(before, reference):
+    """面額變更的換股比例；參考價有四捨五入，對到最接近的常見比例（2、2.5、4、10…或其倒數）。"""
+    raw = before / reference
+    whole = raw if raw >= 1 else 1 / raw
+    near = round(whole * 2) / 2
+    if abs(whole / near - 1) < .003:
+        whole = near
+    return whole if raw >= 1 else 1 / whole
+
+
+def drop_rescheduled(rows, period_of):
+    """除權息日改期後重新公告：同一檔、同一股利期間，舊日期到來前就公告的新日期取代舊日期。
+
+    rows：{(除權息日, 代號): (..., 公告日)}；新公告日晚於舊除權息日者是另一次配發，不取代。
+    """
+    latest = {}
+    for key in sorted(rows, key=lambda k: rows[k][-1]):
+        period = period_of.get(key)
+        if not period:
+            continue
+        old = latest.get((key[1], period))
+        if old in rows and old != key and rows[key][-1] > rows[old][-1] and rows[key][-1] <= old[0]:
+            del rows[old]
+        latest[(key[1], period)] = key
+    return rows
+
+
 def build_events(announcements, close, adjusted, official_cash=None, stock_grants=None, splits=None, reductions=None, as_of=None,
                  official_rights=None):
     events = {}
@@ -75,7 +106,7 @@ def build_events(announcements, close, adjusted, official_cash=None, stock_grant
     if as_of is not None:ann=ann[ann['公告日期']<=pd.Timestamp(as_of)]
     # One final record per ex date, not one payment per duplicate disclosure.
     ann = ann.sort_values('公告日期', kind='stable')
-    cash_rows, share_rows = {}, {}
+    cash_rows, share_rows, cash_period, share_period = {}, {}, {}, {}
     for row in ann.to_dict('records'):
         code = str(row.get('symbol', row.get('stock_id')))
         if code not in close.columns:
@@ -84,6 +115,7 @@ def build_events(announcements, close, adjusted, official_cash=None, stock_grant
         ex = pd.to_datetime(row.get('除息交易日'), errors='coerce')
         if cash > 0 and pd.notna(ex):
             payment = pd.to_datetime(row.get('現金股利發放日'), errors='coerce')
+            cash_period[(ex.normalize(),code)] = period_text(row.get('股利所屬期間'))
             cash_rows[(ex.normalize(),code)] = (cash, payment.normalize() if pd.notna(payment) else None, pd.Timestamp(row['公告日期']).normalize())
         stock = number(row.get('盈餘轉增資配股(元/股)')) + number(row.get('法定盈餘公積、資本公積轉增資配股(元/股)'))
         ex = pd.to_datetime(row.get('除權交易日'), errors='coerce')
@@ -91,7 +123,10 @@ def build_events(announcements, close, adjusted, official_cash=None, stock_grant
             par = re.search(r'(\d+(?:\.\d+)?)', str(row.get('普通股每股面額','')))
             face = float(par[1]) if par else 10. if pd.Timestamp(row['公告日期']) < PAR_FLEX_FROM else 0.
             if face > 0:
+                share_period[(ex.normalize(),code)] = period_text(row.get('股利所屬期間'))
                 share_rows[(ex.normalize(),code)] = (1 + stock / face, pd.Timestamp(row['公告日期']).normalize())
+    drop_rescheduled(cash_rows, cash_period)
+    drop_rescheduled(share_rows, share_period)
     for (day,code),(cash,payment,known_on) in cash_rows.items():
         event(day,code).update(cash=cash,payment=payment,cash_known_on=known_on)
     for (day,code),(ratio,known_on) in share_rows.items():
@@ -139,6 +174,9 @@ def build_events(announcements, close, adjusted, official_cash=None, stock_grant
                     item.update(ratio=ratio,cash=refund,payment=None,kind='CASH_CAPITAL_REDUCTION')
                 elif '虧損' in str(reason):
                     item.update(ratio=round(prior/ref,3),kind='LOSS_CAPITAL_REDUCTION')
+                elif '面額' in str(reason):
+                    # 同一天又除息時，參考價已先扣掉現金股利。
+                    item.update(ratio=par_value_ratio(prior-number(item.get('cash')),ref),kind='PAR_VALUE_CHANGE')
                 else:continue
                 item.update(before=prior,reference=ref)
                 if upcoming:
@@ -167,7 +205,7 @@ def build_events(announcements, close, adjusted, official_cash=None, stock_grant
         cash=number(item.get('cash'))
         implied=number(changes.at[date,code])*(1-cash/prev) if prev else 1.
         known=number(item.get('ratio',1))
-        if abs(implied-known) < .005:
+        if abs(implied-known) < .005 or (item.get('kind')=='PAR_VALUE_CHANGE' and abs(implied/known-1) < .005):
             continue
         # Recognize common stock splits/consolidations, not arbitrary price moves.
         candidates=[.05,.1,.2,.25,.4,.5,2.,2.5,4.,5.,10.,20.]

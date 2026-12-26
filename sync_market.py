@@ -133,12 +133,13 @@ def refresh(root=ROOT, through=None, *, getter=fetch):
             ('reduction:TPEx', 'https://www.tpex.org.tw/www/zh-tw/bulletin/revivt',
                 {'startDate': begin[:4] + '/' + begin[4:6] + '/' + begin[6:],
                  'endDate': ahead.replace('-', '/'), 'response': 'json'}, False),
+            # 面額變更（拆股）和減資一樣要抓到未來：恢復買賣日若是調倉日，前一晚就要換股。
             ('parvalue:TWSE', 'https://www.twse.com.tw/exchangeReport/TWTB8U',
-                {'response': 'json', 'startDate': begin, 'endDate': end}, False),
+                {'response': 'json', 'startDate': begin, 'endDate': ahead.replace('-', '')}, False),
             # 上櫃變更面額（拆股）與上市是不同的表；漏抓時 1 拆 4 會被當成異常跳價而停止更新。
             ('parvalue:TPEx', 'https://www.tpex.org.tw/www/zh-tw/bulletin/pvChgRslt',
                 {'startDate': begin[:4] + '/' + begin[4:6] + '/' + begin[6:],
-                 'endDate': through.replace('-', '/'), 'response': 'json'}, False),
+                 'endDate': ahead.replace('-', '/'), 'response': 'json'}, False),
         ]
         # 官方按公告年度查詢。年初當年度幾乎沒有公告（近兩年都到 6 月初才滿 200 筆），
         # 所以上半年連去年度一起查：去年度維持筆數檢查，當年度允許很少或明確查無。
@@ -174,6 +175,13 @@ def refresh(root=ROOT, through=None, *, getter=fetch):
                 for market, rows in markets.items():
                     store.db.executemany('INSERT OR REPLACE INTO bars VALUES(?,?,?,?,?,?,?,?)',
                         [(*row, market) for row in rows])
+            # 官方表每次都從起算日整段重抓，所以先清掉兩類換股舊資料再重寫；恢復買賣日因颱風順延時才不會留下兩筆、換兩次股。
+            effective = {}
+            for identity, _, body in actions:
+                if identity.startswith(('reduction:', 'parvalue:')):
+                    tables(json.loads(body))    # 回應有效才清
+                    effective[identity] = saved_reductions(store, identity, cutoff, through)
+                    forget_reductions(store, identity, cutoff)
             for response in actions:
                 identity, source, _ = response
                 body = keep(response)
@@ -186,12 +194,12 @@ def refresh(root=ROOT, through=None, *, getter=fetch):
                         store.db.execute('INSERT OR REPLACE INTO announcements VALUES(?,?,?)', (key, json.dumps(row, ensure_ascii=False), source))
                 else:
                     document = json.loads(body)
-                    if identity.startswith('reduction:'):
-                        tables(document)    # 回應有效才清掉舊預告，避免改期後殘留
-                        forget_upcoming_reductions(store, identity, through)
+                    if identity.startswith(('reduction:', 'parvalue:')):
                         save_references(store, document, identity, source, cutoff, ahead, through)
                     else:
                         save_references(store, document, identity, source, cutoff, through)
+            for identity, rows in effective.items():
+                restore_reductions(store, identity, cutoff, rows)
             apply_manual_actions(store, Path(root) / MANUAL_ACTIONS, cutoff, through)
             jumps = unexplained_jumps(store, [day for day, markets in batches.items() if markets['TWSE']])
             if jumps:
@@ -300,13 +308,46 @@ def unexplained_jumps(store, days):
     return found
 
 
-def forget_upcoming_reductions(store, identity, through):
-    """未來的減資預告每次重抓重寫；恢復買賣日改期時不留下舊日期。"""
+PAR_VALUE_REASON = '面額變更'   # 和減資存在同一組欄位，用原因區分
+
+
+def reduction_scope(identity):
     market = 'tse' if identity.endswith('TWSE') else 'otc'
-    store.db.execute('''DELETE FROM references_by_date WHERE day>? AND EXISTS(SELECT 1 FROM values_by_date v
-        WHERE v.day=references_by_date.day AND v.code=references_by_date.code AND v.dataset=?)''',
-        (through, f'capital_reduction_{market}:減資原因'))
-    store.db.execute('DELETE FROM values_by_date WHERE day>? AND dataset LIKE ?', (through, f'capital_reduction_{market}:%'))
+    return f'capital_reduction_{market}:', '=' if identity.startswith('parvalue:') else '<>'
+
+
+def saved_reductions(store, identity, after, through):
+    """已生效的換股：{代號: (參考價列, 欄位列)}。"""
+    prefix, same = reduction_scope(identity)
+    result = {}
+    for day, code in store.db.execute(f'SELECT day,code FROM values_by_date WHERE day>? AND day<=? AND dataset=? AND value{same}?',
+                                      (after, through, prefix + '減資原因', PAR_VALUE_REASON)).fetchall():
+        references, values = result.setdefault(code, ([], []))
+        references += store.db.execute('SELECT * FROM references_by_date WHERE day=? AND code=?', (day, code)).fetchall()
+        values += store.db.execute('SELECT * FROM values_by_date WHERE day=? AND code=? AND dataset LIKE ?', (day, code, prefix + '%')).fetchall()
+    return result
+
+
+def restore_reductions(store, identity, after, rows):
+    """官方表這次整檔漏回（空表或缺列）時，已生效的換股照舊保留；同一檔換了日期則以新表為準。"""
+    prefix, same = reduction_scope(identity)
+    for code, (references, values) in rows.items():
+        if store.db.execute(f'SELECT 1 FROM values_by_date WHERE day>? AND code=? AND dataset=? AND value{same}?',
+                            (after, code, prefix + '減資原因', PAR_VALUE_REASON)).fetchone():
+            continue
+        print('[WARN] 官方換股表這次沒有 ' + code + '，保留原有資料：' + identity)
+        store.db.executemany('INSERT OR REPLACE INTO references_by_date VALUES(?,?,?,?,?)', references)
+        store.db.executemany('INSERT OR REPLACE INTO values_by_date VALUES(?,?,?,?,?)', values)
+
+
+def forget_reductions(store, identity, after):
+    """清掉某日之後的減資或面額變更，由官方表重寫；恢復買賣日改期時不留下舊日期。兩種來源各清各的。"""
+    prefix, same = reduction_scope(identity)
+    found = store.db.execute(f'SELECT day,code FROM values_by_date WHERE day>? AND dataset=? AND value{same}?',
+                             (after, prefix + '減資原因', PAR_VALUE_REASON)).fetchall()
+    for key in found:
+        store.db.execute('DELETE FROM references_by_date WHERE day=? AND code=?', key)
+        store.db.execute('DELETE FROM values_by_date WHERE day=? AND code=? AND dataset LIKE ?', (*key, prefix + '%'))
 
 
 def save_references(store, document, identity, source, cutoff, through, upcoming_after=None):
@@ -333,7 +374,7 @@ def save_references(store, document, identity, source, cutoff, through, upcoming
                     (code, day)).fetchone()
                 before = last[0] if last else None
             if upcoming_after and day > upcoming_after and (before is None or reference is None):
-                print('減資預告尚無參考價，先略過：' + code + ' ' + day)
+                print('換股預告尚無參考價，先略過：' + code + ' ' + day)
                 continue
             if before is None or reference is None or min(before, reference) <= 0:
                 raise ValueError('公司行動缺少有效參考價：' + code)
@@ -346,10 +387,9 @@ def save_references(store, document, identity, source, cutoff, through, upcoming
                     cash = next((number(v) for k, v in row.items() if k in ('現金股利', '息值')), None)
                     stock = next((number(v) for k, v in row.items() if '無償配股' in k), None)
                     updates = [('dividend_otc:現金股利', cash), ('dividend_otc:每千股無償配股', stock)]
-            elif identity.startswith('parvalue:'):
-                updates = []    # 面額變更只影響還原股價（references_by_date），沒有對應的歷史欄位
             else:
-                reason = next((str(v) for k, v in row.items() if '減資原因' in k), '')
+                reason = (PAR_VALUE_REASON if identity.startswith('parvalue:')
+                          else next((str(v) for k, v in row.items() if '減資原因' in k), ''))
                 names = ('停止買賣前收盤價格', '恢復買賣參考價') if market == 'tse' else ('最後交易之收盤價格', '減資恢復買賣開始日參考價格')
                 updates = [('capital_reduction_' + market + ':減資原因', reason),
                     ('capital_reduction_' + market + ':' + names[0], before),

@@ -32,7 +32,11 @@ def run_reference(ctx, weekday=5, mode='close', coefs=STRATEGY_COEFFICIENTS, sta
     cash, positions = float(ctx.config.start_capital), {}
     nav_hist, trades, plans = [], [], []
     from .corporate_actions import CorporateLedger
-    ledger = CorporateLedger(ctx.corporate_events, getattr(ctx,'share_delivery_events',None))
+    events = ctx.corporate_events
+    if seed is not None:
+        from .live_model import events_after_seed
+        events = events_after_seed(events, seed, ctx.closure_moves)
+    ledger = CorporateLedger(events, getattr(ctx,'share_delivery_events',None))
     if seed is not None:
         from .live_model import restore_seed
         positions,cash,trades=restore_seed(seed,ledger)
@@ -114,6 +118,8 @@ def run(ctx, weekday=5, mode='close', coefs=STRATEGY_COEFFICIENTS, start=None, e
 
 def run_seeded(ctx,seed,weekday=5,mode='close',coefs=STRATEGY_COEFFICIENTS,end=None,*,reference=None):
     from .guarded_execution import GuardedExecution
+    from .live_model import check_seed_actions
+    check_seed_actions(ctx.corporate_events,seed)
     if reference is None:
         reference=run_reference(ctx,weekday,mode,coefs,end=end)
     with GuardedExecution(ctx,reference,seed=seed) as executor:

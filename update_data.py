@@ -269,7 +269,7 @@ __DASHBOARD_CSS__
         <label for="order-mode">委託價格</label><select id="order-mode"><option value="stress">買進＋10%／賣出－10%估算</option><option value="reference">依頁面基準行情</option></select>
         <button id="order-calc">用實際持股計算</button><button id="order-clear" class="ghost">清除當次資料</button>
       </div>
-    <div class="note">・<b>前一天預約盤後零股：照「資金試算價」掛（買進＋10%、賣出－10%）</b>，實際可掛的價格以券商顯示為準。<br>・「建議掛單限價」只差 1%，隔天常掛不到，預約單不要用。<br>・台北市下午停班時盤後零股停止交易：改在 13:30 前下盤中零股，或下一個交易日補單。</div>
+    <div class="note">・<b>前一天預約盤後零股：照「資金試算價」掛（買進＋10%、賣出－10%）</b>，實際可掛的價格以券商顯示為準。<br>・「建議掛單限價」只差 1%，隔天常掛不到，預約單不要用。<br>・台北市下午停班時盤後零股停止交易：改在 13:30 前下盤中零股，或下一個交易日補單；成交股數請在 14:30 以後再填。</div>
       <div id="order-error" class="note" role="alert"></div>
       <div id="order-results" hidden><div id="order-summary" class="note" role="status"></div><div class="order-controls"><button id="order-copy" class="ghost">複製買賣清單</button><span id="order-copy-note" class="note"></span></div><div style="overflow-x:auto"><table id="order-table"></table></div></div>
     </details>

@@ -30,13 +30,17 @@ def require_plan():
 def main():
     now = datetime.datetime.now(ZoneInfo("Asia/Taipei"))
     today = now.date()
-    from publish_gate import prev_trading_day_str
+    from publish_gate import confirmed_closures, last_trading_day_of_week, prev_trading_day_str
     execution_day = plan_execution_day(today, HOLS, now=now)
     if execution_day is None:
         print("[skip] 本週完全休市，不建立調倉計畫")
         require_plan()
         return
     basis_day = datetime.date.fromisoformat(prev_trading_day_str(execution_day, HOLS))
+    if basis_day.isoformat() in confirmed_closures() and basis_day == last_trading_day_of_week(basis_day, HOLS):
+        # 上一個調倉日臨時休市、那份計畫要延到這一天執行：照原計畫下單，不可重算（重算會把沒成交的單當成已成交）。
+        print(f"[skip] {basis_day} 臨時休市，原計畫延到 {execution_day} 執行，不重新計算")
+        return
     # 兩天之間只會是休市日（例如 2027-01-30～31 補做 02-01 的計畫），也要能補跑。
     if FORCE or basis_day <= today <= execution_day:
         print(f"[full] {today} 產生 {execution_day} 調倉計畫，資料基準 {basis_day}")

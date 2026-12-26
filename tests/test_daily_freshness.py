@@ -74,7 +74,7 @@ class SyncedDayCapTests(unittest.TestCase):
             saved=Mock(return_value=({'2330':99.,'2317':19.},'20261022'))
             with patch.multiple(daily,HERE=d,IDX=str(html)),patch.object(daily,'datetime',Afternoon),\
                     patch.object(daily,'is_trading',lambda day,h=None:day.weekday()<5),\
-                    patch.object(daily,'prev_trading_day_str',lambda day,h=None:'2026-10-22'),\
+                    patch.object(daily,'prev_session_str',lambda day,h=None:'2026-10-22'),\
                     patch.object(daily,'twse_prices',Mock(return_value=({'2330':100.},'20261023'))),\
                     patch.object(daily,'tpex_prices',Mock(side_effect=RuntimeError('not yet published'))),\
                     patch.object(daily,'saved_prices',saved),patch.object(daily,'yf_prices',return_value=({},None)),\
@@ -84,5 +84,15 @@ class SyncedDayCapTests(unittest.TestCase):
     def test_partial_today_follows_sync_receipt_before_1700(self):
         result=self.run_at(14,'2026-10-22')
         self.assertEqual(result['px_date'],'2026-10-22');self.assertEqual(result['prices'],{'2330':99.,'2317':19.})
+    def test_day_after_an_unscheduled_closure_accepts_the_last_real_session(self):
+        import publish_gate
+        with patch.object(publish_gate,'confirmed_closures',lambda:{'2027-01-22'}):
+            self.assertEqual(publish_gate.prev_session_str(dt.date(2027,1,23),publish_gate.load_holidays()),'2027-01-21')
+        self.assertIs(daily.prev_session_str,publish_gate.prev_session_str)
+    def test_daily_refresh_tells_the_page_about_a_closure(self):
+        with tempfile.TemporaryDirectory() as d,patch.object(daily,'confirmed_closures',lambda:{'2027-01-22','2026-10-23'}):
+            html=Path(d)/'index.html';html.write_text('const DATA = '+json.dumps({'holdings_a':[],'holdings_b':[],'closures':['2026-10-23']})+';',encoding='utf-8')
+            daily.update_file(str(html),{'2330':100.},'2027-01-21','2027-01-22')
+            self.assertEqual(daily.read_data(html.read_text(encoding='utf-8'))[1]['closures'],['2026-10-23','2027-01-22'])
     def test_complete_receipt_keeps_today(self):
         self.assertEqual(self.run_at(14,'2026-10-23')['px_date'],'2026-10-23')

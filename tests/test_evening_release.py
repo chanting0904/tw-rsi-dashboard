@@ -97,6 +97,19 @@ class EveningReleaseTests(unittest.TestCase):
         self.assertEqual(self.mode(dt.date(2027, 1, 30), holidays=holidays, evening=True,
                                    now=dt.datetime(2027, 1, 30, 4, 30)), 'full')
 
+    def test_delayed_morning_run_never_starts_next_weeks_plan(self):
+        # 早上的排程常延到下午；2 點後流程已改看下週一，那份計畫要等收盤行情，由晚間排程處理。
+        holidays = {'2027-02-02', '2027-02-03', '2027-02-04', '2027-02-05'}
+        friday = dt.date(2027, 1, 29)
+        for hour, minute in ((14, 15), (15, 40)):
+            self.assertEqual(self.mode(friday, holidays=holidays, now=dt.datetime(2027, 1, 29, hour, minute)), 'skip')
+        self.assertEqual(self.mode(friday, holidays=holidays, now=dt.datetime(2027, 1, 29, 10, 15)), 'full')
+        self.assertEqual(self.mode(dt.date(2026, 12, 11), now=dt.datetime(2026, 12, 11, 14, 49)), 'full')
+
+    def test_research_files_with_chinese_names_do_not_cancel_the_deployment(self):
+        workflow = (Path(__file__).resolve().parents[1] / '.github/workflows/update_pages.yml').read_text(encoding='utf-8')
+        self.assertIn('core.quotepath=false diff --name-only HEAD origin/main', workflow)
+
     def test_normal_friday_evening_does_not_jump_to_next_week(self):
         friday = dt.date(2026, 12, 11)
         self.assertEqual(publish_gate.plan_execution_day(friday, set(), now=dt.datetime(2026, 12, 11, 21)), friday)
@@ -159,6 +172,30 @@ class EveningReleaseTests(unittest.TestCase):
         self.assertEqual(seen, [True])
 
     LUNAR = {'2027-02-02', '2027-02-03', '2027-02-04', '2027-02-05'}
+
+    def test_postponed_plan_is_executed_as_published_not_recomputed(self):
+        def run_at(now, closures):
+            class Clock(dt.datetime):
+                @classmethod
+                def now(cls, tz=None):
+                    return now.replace(tzinfo=tz)
+            Clock.__name__ = 'datetime'
+            with tempfile.TemporaryDirectory() as folder, patch.object(check_and_run, 'ROOT', folder), \
+                 patch.object(check_and_run, 'HOLS', self.LUNAR), patch.object(check_and_run, 'FORCE', False), \
+                 patch.object(check_and_run.datetime, 'datetime', Clock), patch.dict('os.environ', {'REQUIRE_PLAN': '1'}), \
+                 patch.object(check_and_run.subprocess, 'run', return_value=SimpleNamespace(returncode=0)) as run, \
+                 patch('publish_gate.confirmed_closures', return_value=closures), \
+                 patch('publish_gate.evaluate', return_value={'ok': True, 'rebalance_date': '', 'canonical_hash': 'fixture'}), \
+                 patch('weekly_status.write_status'):
+                try:
+                    check_and_run.main()
+                except SystemExit as end:
+                    self.assertEqual(end.code, 0)
+                return run.call_count
+        for now in (dt.datetime(2027, 1, 29, 20, 6), dt.datetime(2027, 1, 30, 4), dt.datetime(2027, 2, 1, 6, 30)):
+            self.assertEqual(run_at(now, {'2027-01-29'}), 0)      # 調倉日停市：照原計畫延後
+            self.assertGreater(run_at(now, set()), 0)
+        self.assertGreater(run_at(dt.datetime(2027, 1, 28, 20, 6), {'2027-01-28'}), 0)   # 週四停市：週五計畫照常產生
 
     def weekly_run(self, day, *, require='0'):
         class Clock(dt.datetime):

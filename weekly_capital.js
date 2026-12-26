@@ -108,14 +108,26 @@
     };
     const fits=()=>{const t=totals();return t.nav>0&&t.cash>=-1e-7&&t.exposure<=.95+1e-12;};
     // 補單：目標固定用原計畫，只列還沒成交的差額；原計畫沒有動作的股票一律不動，也不會反向買賣。
+    const credited=new Set();
     if(remainder){
       const goal=Object.fromEntries(remainder.holdings.map(h=>[h.code,h.shares])),first=remainder.before?Object.fromEntries(remainder.before.map(h=>[h.code,h.shares])):null;
       for(const r of rows){
-        const planned=goal[r.code]||0,start=first?first[r.code]||0:null;
-        r.target=start===null?planned:planned>start?Math.max(r.current,planned):planned<start?Math.min(r.current,planned):r.current;
-        // 沒有動作的股票：存手上股數；調倉後才換股的仍存換股前股數，下週才不會重複換算。
-        r.carry=start!==null&&planned===start&&(remainder.keep||[]).includes(r.code)?planned:r.target;
+        const planned=goal[r.code]||0,start=first?first[r.code]||0:null,action=actions.get(r.code);
+        const due=(remainder.pending||[]).find(x=>String(x.code)===r.code&&x.tradable_date&&x.tradable_date<=remainder.today);
+        // 待領配股已入帳：多出來的不是沒賣完；減碼只成交一部分時，也不可把配股一起賣掉。
+        const extra=due?Number(due.shares):0,arrived=due&&r.current>planned&&(planned===start||r.current-planned===extra)?due:null;
+        let side=start===null?(!planned?-1:!r.current||action?.action==='BUY'?1:0):Math.sign(planned-start);
+        if(arrived){credited.add(pendingKey(arrived));side=0;}
+        const keep=side<0&&planned>0&&due&&r.current>planned+extra?extra:0;if(keep)credited.add(pendingKey(due));
+        if(due&&!planned&&start!==0)credited.add(pendingKey(due));      // 出清：配股可賣後填的持股已包含配股，會一起賣完
+        r.target=side>0?Math.max(r.current,planned):side<0?Math.min(r.current,planned+keep):r.current;
+        // 原本就有的股票這次沒填：最多只補原計畫要加碼的量，不把原有股數也列成買單。
+        if(side>0&&!r.current&&start>0)r.target=planned-start;
         r.reason=r.target===r.current?'續抱不動':'補足未成交';
+        // 下單時漏填、這次才補上，而本週模型已不持有的股票：仍要賣出。
+        if(!side&&!planned&&!arrived&&!r.eligible&&r.sellable){r.target=0;r.reason='退出本週名單';}
+        // 沒有動作的股票存手上股數；調倉後才換股的仍存換股前股數，下週才不會重複換算。
+        r.carry=!side&&planned&&(remainder.keep||[]).includes(r.code)?planned:r.target;
       }
     }
     // Cancel excess new buys before selling retained holdings to meet the ceiling.
@@ -142,7 +154,7 @@
     const result=totals();
     if(![result.invested,result.fees,result.nav,result.cash].every(Number.isFinite))throw Error('試算金額無效。');
     for(const r of rows){r.change=r.target-r.current;r.side=r.change>0?'BUY':r.change<0?'SELL':'HOLD';r.fee=fee(Math.abs(r.change)*r.price,r.change<0);if(!r.change)r.reason=r.tradable?'續抱不動':r.reason;}
-    const pendingHoldings=(current.pending_assets||[]).map(x=>{
+    const pendingHoldings=remainder?.pending?remainder.pending.filter(x=>!credited.has(pendingKey(x))):(current.pending_assets||[]).map(x=>{
       const previousPending=priorPending.find(y=>pendingKey(y)===pendingKey(x));
       let shares=previousPending?.shares;
       if(shares===undefined){
@@ -151,7 +163,8 @@
       }
       return {code:String(x.code),shares,ex_date:x.ex_date,tradable_date:x.tradable_date||null};
     }).filter(x=>x.shares>0);
-    const withinBudget=result.nav>0&&result.cash>=-1e-7&&result.exposure<=.95+1e-10;
+    // 補單的股票是已經決定要買的，實際持股比推算多幾股時容許超出 1%，不因此整份重算。
+    const slack=remainder?.01:0,withinBudget=result.nav>0&&result.cash>=-1e-7-slack*capital&&result.exposure<=.95+slack+1e-10;
     return {...result,rows,capital,previousCapital,source,previousDate:previous.rebalance_date,date:current.rebalance_date,withinBudget,bandReached:withinBudget&&result.exposure>=.90-1e-10,
       snapshot:{schema:1,rebalance_date:current.rebalance_date,capital,pendingHoldings,holdings:rows.map(r=>({code:r.code,shares:r.carry??r.target})).filter(h=>h.shares>0),
         before:remainder?remainder.before:rows.filter(r=>r.current>0).map(r=>({code:r.code,shares:r.current}))}};

@@ -39,6 +39,47 @@ class CorporateActionTests(unittest.TestCase):
             event=events[days[1]]['6870']
             self.assertEqual((event.get('kind'),event.get('ratio')),('SPLIT_FACTOR',ratio))
 
+    def test_rounded_reference_prices_still_give_the_exact_exchange_rate(self):
+        from v5_engine.corporate_actions import par_value_ratio
+        for before,reference,ratio in ((145.5,36.38,4),(109.5,27.38,4),(1490,74.5,20),(720,72,10),(56.5,28.25,2),(500,200,2.5),(5,50,.1)):
+            self.assertAlmostEqual(par_value_ratio(before,reference),ratio,9)
+
+    def test_upcoming_split_is_known_before_it_resumes_and_reconciles_afterwards(self):
+        days=pd.DatetimeIndex(['2027-01-19','2027-01-29'])
+        resume=pd.Timestamp('2027-02-01')
+        ann=pd.DataFrame(columns=['symbol','公告日期'])
+        frame=lambda value:pd.DataFrame({'6870':[value]},index=[resume])
+        table=[(frame('面額變更'),frame(145.5),frame(36.38))]
+        close=pd.DataFrame({'6870':[145.5,None],'2330':[10.,10.]},index=days)
+        item=build_events(ann,close,close.copy(),reductions=table,as_of=days[1])[resume]['6870']
+        self.assertEqual((item['ratio'],item['kind'],item['ratio_known_on']),(4.,'PAR_VALUE_CHANGE',days[1]))
+        self.assertNotIn('unresolved_factor',item)
+        close=pd.concat([close,pd.DataFrame({'6870':[37.],'2330':[10.]},index=[resume])])
+        adjusted=close.copy();adjusted.loc[resume,'6870']=37*145.5/36.38
+        item=build_events(ann,close,adjusted,reductions=table,as_of=resume)[resume]['6870']
+        self.assertEqual(item['ratio'],4.);self.assertNotIn('unresolved_factor',item)
+
+    def test_split_with_a_dividend_on_the_same_day_keeps_the_exact_ratio(self):
+        day=pd.Timestamp('2027-02-01');frame=lambda value:pd.DataFrame({'2636':[value]},index=[day])
+        close=pd.DataFrame({'2636':[400.]},index=pd.DatetimeIndex(['2027-01-29']))
+        ann=self.announce(('2636','2027-01-10','115年','2027-02-01',2.))
+        item=build_events(ann,close,close.copy(),reductions=[(frame('面額變更'),frame(400.),frame(99.5))],as_of='2027-01-29')[day]['2636']
+        self.assertEqual((item['ratio'],item['cash']),(4.,2.))
+
+    def announce(self,*rows):
+        names=['symbol','公告日期','股利所屬期間','除息交易日','盈餘分配之股東現金股利(元/股)']
+        return pd.DataFrame([dict(zip(names,r)) for r in rows])
+
+    def test_rescheduled_ex_date_pays_once_but_separate_payments_stay(self):
+        days=pd.bdate_range('2023-04-03','2023-07-31')
+        close=pd.DataFrame({'2636':50.},index=days)
+        paid=lambda *rows:[str(d.date()) for d,x in sorted(build_events(self.announce(*rows),close,close.copy()).items()) if x.get('2636',{}).get('cash')]
+        moved=(('2636','2023-03-20','111年','2023-04-20',5.),('2636','2023-04-14','111年','2023-05-29',5.))
+        self.assertEqual(paid(*moved),['2023-05-29'])
+        self.assertEqual(paid(('2636','2023-04-10','111年','2023-07-20',5.),('2636','2023-05-10','111年','2023-06-20',5.)),['2023-06-20'])   # 改早
+        self.assertEqual(paid(('2636','2023-03-20','111年','2023-04-20',5.),('2636','2023-06-01','111年','2023-06-29',3.)),['2023-04-20','2023-06-29'])   # 舊除息日後才公告＝另一次配發
+        self.assertEqual(paid(('2636','2023-03-20','111年第4季','2023-04-20',5.),('2636','2023-04-14','112年第1季','2023-05-29',5.)),['2023-04-20','2023-05-29'])
+
     def test_no_entitlement_to_stock_bought_on_ex_date(self):
         day=pd.Timestamp('2026-01-05')
         ledger=CorporateLedger({day:{'2330':{'cash':5.,'payment':day}}})
