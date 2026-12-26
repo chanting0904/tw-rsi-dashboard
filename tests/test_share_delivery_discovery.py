@@ -39,6 +39,18 @@ class DeliveryDiscoveryTests(unittest.TestCase):
   def broken(url):raise OSError('unavailable')
   records,status=resolve_deliveries(self.events(),[],'2026-08-21',getter=broken)
   self.assertFalse(records);self.assertEqual(status['status'],'PARTIAL')
+ def test_listing_announced_in_the_next_year_is_found(self):
+  # 年底除權、隔年 1 月才公告上市：隔年的公告也要查；還沒跨年時不查未來年度。
+  events={pd.Timestamp('2026-12-15'):{'2400':dict(kind='STOCK_DIVIDEND',ratio=1.1)}};years=[]
+  def get(url):
+   year=url.split('startDate')[1].split('=')[1][:4];years.append(year)
+   if 'twse.com.tw' not in url:return {'stat':'ok','tables':[{'data':[],'totalCount':0}]}
+   p=payload(trade='116年01月20日');p['data'][0][5]='116年01月12日'
+   return p if year=='2027' else {'stat':'OK','data':[]}
+  records,status=resolve_deliveries(events,[],'2027-01-14',getter=get)
+  self.assertEqual([r['tradable_date'] for r in records],['2027-01-20']);self.assertEqual(status['status'],'PASS')
+  years.clear();resolve_deliveries(events,[],'2026-12-30',getter=get);self.assertEqual(set(years),{'2026'})
+  years.clear();resolve_deliveries({pd.Timestamp('2026-03-01'):events[pd.Timestamp('2026-12-15')]},[],'2027-01-14',getter=get);self.assertEqual(set(years),{'2026'})
  def test_successful_cache_is_reused_but_new_cutoff_refreshes(self):
   calls=[]
   def get(url):

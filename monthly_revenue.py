@@ -229,7 +229,8 @@ def release(action):
         if r.returncode != 0:
             raise SystemExit("Release 找不到 " + DB.name + "（請先在本機 backfill 後上傳）：" + r.stderr.strip())
     else:
-        subprocess.run(["gh", "release", "upload", TAG, str(DB), "--clobber"], cwd=ROOT, check=True)
+        from db_release import replace_asset
+        replace_asset(DB)    # 先傳完再換掉舊檔，中途失敗不會缺檔
         print("已上傳", DB.name)
 
 

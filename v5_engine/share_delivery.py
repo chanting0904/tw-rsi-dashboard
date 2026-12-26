@@ -114,8 +114,10 @@ def match_deliveries(events, announcements, registered, cutoff, start='2015-01-0
 
 def resolve_deliveries(events, registered, cutoff, *, start='2015-01-01', cache_dir=None, getter=None):
     cutoff=str(pd.Timestamp(cutoff).date());now=dt.datetime.now(dt.timezone.utc)
-    years=sorted({pd.Timestamp(ex).year for ex,codes in events.items() if start<=str(pd.Timestamp(ex).date())<=cutoff
-        and any(e.get('kind')=='STOCK_DIVIDEND' for e in codes.values())})
+    # 年底除權、隔年才公告上市日的也要查得到；期限與 match_deliveries 的 180 天相同。
+    exes=[pd.Timestamp(ex) for ex,codes in events.items() if start<=str(pd.Timestamp(ex).date())<=cutoff
+        and any(e.get('kind')=='STOCK_DIVIDEND' for e in codes.values())]
+    years=sorted({y for ex in exes for y in (ex.year,min(ex+pd.Timedelta(days=180),pd.Timestamp(cutoff)).year)})
     def fetch(job):
         market,year=job;end=min(f'{year}-12-31',cutoff)
         params=(dict(startDate1=f'{year}0101',endDate1=end.replace('-',''),selectType='',stockNo='',response='json') if market=='twse'
