@@ -85,14 +85,29 @@ class ReviewReportTest(unittest.TestCase):
     def test_report_stops_when_a_monitor_line_covers_fewer_days(self):
         import pandas as pd
         rows, m = R.read_shadow(SHADOW, '2026-10-02', '2027-02-01'), R.read_monitor(MONITOR)
-        make = lambda days: R.build('2026-10-02', '2027-02-01', rows, m, (1, {'d': -.4, 'e': .7}), pd.Series([5] * days), 'w', 'm', 'a')
+        make = lambda days: R.build('2026-10-02', '2027-02-01', rows, m, (1, {'d': -.4, 'e': .7}), pd.Series([5] * days), 'w', 'm', 'a', '| 網頁表 |')
         self.assertIn('共 82 天', make(82))
+        self.assertIn('| 網頁表 |', make(82))
         with self.assertRaises(SystemExit):
             make(83)
 
     def test_report_can_be_printed_when_output_is_redirected(self):
         source = Path(R.__file__).read_text(encoding='utf-8')
         self.assertIn("sys.stdout.reconfigure(encoding='utf-8'", source.split("if __name__ == '__main__':")[1])
+
+
+class WebPlanCompareTest(unittest.TestCase):
+    def test_summary_uses_the_start_close_and_refuses_short_data(self):
+        import pandas as pd
+        import web_plan_compare as W
+        days = pd.DatetimeIndex(['2026-10-01', '2026-10-02', '2026-10-05', '2026-10-06'])
+        navs = {(n, w): pd.Series([50., 100., 90., 100. + (w if n != 'V6 原版' else 0)], index=days) for n in W.PERIODS for w in range(1, 6)}
+        out = W.summary(navs, '2026-10-02', '2026-10-06')
+        self.assertEqual(tuple(round(x, 9) for x in out['V6 原版']), (0, 0, -10))
+        self.assertEqual(tuple(round(x, 9) for x in out['只用營收加速']), (3, 5, -10))
+        self.assertIn('+3.00 點', W.table(out))
+        with self.assertRaises(SystemExit):
+            W.summary(navs, '2026-10-02', '2026-10-07')
 
 
 if __name__ == '__main__':

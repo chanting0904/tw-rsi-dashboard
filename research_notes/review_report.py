@@ -136,7 +136,7 @@ def list_sizes(start, end):
     return n[(n.index >= pd.Timestamp(start)) & (n.index <= pd.Timestamp(end))]
 
 
-def build(start, end, rows, monitor, adjusted, sizes, warning, monitor_text, adjusted_text):
+def build(start, end, rows, monitor, adjusted, sizes, warning, monitor_text, adjusted_text, web):
     month, value = adjusted
     missing = [f'{k} {monitor[k][0]} 天' for k in ('營收加速', '強勢', '弱勢出場') if monitor[k][0] != len(sizes)]
     if missing:
@@ -149,7 +149,10 @@ def build(start, end, rows, monitor, adjusted, sizes, warning, monitor_text, adj
         gap = [f'{rows[n][i]:+.2f} 點' if n != V6 else '—' for i in (2, 3)]
         lines.append(f'| {n} | {rows[n][0]:+.2f}% | {gap[0]} | {rows[n][1]:+.2f}% | {gap[1]} |')
     lines += ['', f'以 {start} 收盤為起點。後面的警戒線表以實盤起點前一天收盤為起點，所以 V6 的數字會略有不同。', '',
-              *verdict(rows), '', '## 監測線', '', f'這段共 {len(sizes)} 個交易日；界線是以 80 個交易日定的' + ('。' if abs(len(sizes) - 80) <= 5 else '，天數差太多，判讀只供參考。'), '', '| 監測 | 天數 | 累計 | 狀態 | 起伏是平常的 |', '|---|---|---|---|---|']
+              *verdict(rows), '', '## 照網頁實際給你的清單操作', '', web.strip(), '',
+              '- 只供參考，不改上面的規則。網頁的清單續抱股多半不動，所以和上表不同。',
+              '- 2015～2025 這個算法下，只用營收加速年化多 7.3 點、最大回撤深 2.4 點（N180）；那是挑出這個方法時看過的資料，會偏樂觀。',
+              '', '## 監測線', '', f'這段共 {len(sizes)} 個交易日；界線是以 80 個交易日定的' + ('。' if abs(len(sizes) - 80) <= 5 else '，天數差太多，判讀只供參考。'), '', '| 監測 | 天數 | 累計 | 狀態 | 起伏是平常的 |', '|---|---|---|---|---|']
     lines += [f'| {k} | {v[0]} | {v[1]:+.2f} | {v[2]} | {v[3]:.1f} 倍 |' for k, v in monitor.items()]
     lines += ['', '- ' + reading(monitor), '- 名單內排名雜訊大，只供參考，不計入上面的讀法。',
               f'- {month} 月扣除強勢、漲幅、市值、產業後 {value["d"]:+.2f}，再扣個股波動與大盤敏感度後 {value["e"]:+.2f}。'
@@ -169,13 +172,14 @@ def main(start, end):
     if through < end:
         raise SystemExit(f'官方行情只到 {through}，還沒到 {end}')
     rows = read_shadow((ROOT / 'research_notes' / 'shadow_revenue.md').read_text(encoding='utf-8'), start, end)
-    print('影子紀錄日期與營收月份正確，開始跑監測（約 5 分鐘）', flush=True)
+    print('影子紀錄日期與營收月份正確，開始跑監測與比較（約 9 分鐘）', flush=True)
     monitor_text = run('revenue_monitor.py', start, end)
     monitor = read_monitor(monitor_text)
     adjusted_text = run('revenue_adjusted.py', start, end)
     adjusted = read_adjusted(adjusted_text, end)
     warning = run('warning_line.py', end)
-    text = build(start, end, rows, monitor, adjusted, list_sizes(start, end), warning, monitor_text, adjusted_text)
+    web = run('web_plan_compare.py', start, end)
+    text = build(start, end, rows, monitor, adjusted, list_sizes(start, end), warning, monitor_text, adjusted_text, web)
     out = ROOT / 'research_output' / f'review_{end}.md'
     out.parent.mkdir(exist_ok=True)
     out.write_text(text, encoding='utf-8')
