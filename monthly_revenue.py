@@ -16,8 +16,10 @@
 開放資料只有最新一個月、更新可能晚幾天，所以平常仍以舊站為主。2026-11 份 1,990 家與舊站逐家相同。
 """
 import argparse
+import csv
 import datetime as dt
 import html
+import io
 import re
 import sqlite3
 import subprocess
@@ -31,8 +33,9 @@ ROOT = Path(__file__).resolve().parent
 DB = ROOT / "local_db" / "monthly_revenue.sqlite3"
 TAG = "local-db"
 URL = "https://mopsov.twse.com.tw/nas/t21/{market}/t21sc03_{roc}_{month}_{kind}.html"
-OPEN_URL = {"sii": "https://openapi.twse.com.tw/v1/opendata/t187ap05_L",
-            "otc": "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap05_O"}
+# 同一份彙總表的兩個官方網址，第一個失敗就換第二個（2026-12-27 兩者 1,990 家逐家相同）
+OPEN_URLS = {"sii": ("https://openapi.twse.com.tw/v1/opendata/t187ap05_L", "https://mopsfin.twse.com.tw/opendata/t187ap05_L.csv"),
+             "otc": ("https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap05_O", "https://mopsfin.twse.com.tw/opendata/t187ap05_O.csv")}
 MARKETS = ("sii", "otc")
 TPE = dt.timezone(dt.timedelta(hours=8))
 # 單一市場整月公司數低於此值視為抓取不完整（2013 年起上市約 800+、上櫃約 600+ 家）
@@ -128,18 +131,20 @@ def fetch(market, y, m, session, pause=0.0):
 
 
 def open_data(market, session, cache):
-    """備援：官方開放資料整份下載。同一次執行每個網址只抓一次，失敗也記住，不重複等待。"""
+    """備援：官方開放資料整份下載。同一次執行每個網址只抓一次，全部失敗也記住，不重複等待。"""
     if market not in cache:
-        for attempt in range(2):
+        for url in OPEN_URLS[market]:
             try:
-                r = session.get(OPEN_URL[market], timeout=(5, 45))
+                r = session.get(url, timeout=(5, 45))
                 r.raise_for_status()
-                cache[market] = r.json()
+                data = list(csv.DictReader(io.StringIO(r.content.decode("utf-8-sig")))) if url.endswith(".csv") else r.json()
+                if not isinstance(data, list) or not data or "資料年月" not in data[0]:
+                    raise ValueError("格式不對")
+                cache[market] = data
                 break
-            except (requests.RequestException, ValueError) as e:
+            except (requests.RequestException, ValueError, TypeError) as e:
                 cache[market] = e
-                if not attempt:
-                    time.sleep(10)
+                print(f"{market} 備援網址失敗（{type(e).__name__}）：{url.split('/')[2]}")
     if isinstance(cache[market], Exception):
         raise cache[market]
     return cache[market]

@@ -1,4 +1,5 @@
 import contextlib
+import csv
 import datetime as dt
 import io
 import re
@@ -55,7 +56,8 @@ def open_row(code, revenue, last=9, ym="11610", made="1161112"):
 class Site:
     """假的官方網站。old(market, month, kind) 回傳例外、狀態碼或頁面；data 是開放資料內容或例外。"""
 
-    def __init__(self, old, data):
+    def __init__(self, old, data, first=None):
+        self.first = first          # 第一個備援網址的回應（預設和第二個相同）
         self.old, self.data, self.calls = old if callable(old) else lambda *a: old, data, []
 
     def get(self, url, timeout):
@@ -72,10 +74,19 @@ class Site:
             else:
                 r._content = got.encode("cp950")
         else:
-            data = self.data.get("sii" if "twse" in url else "otc") if isinstance(self.data, dict) and "sii" in self.data else self.data
+            data = self.data.get("sii" if url.endswith(("_L", "_L.csv")) else "otc") if isinstance(self.data, dict) and "sii" in self.data else self.data
+            if self.first is not None and not url.endswith(".csv"):
+                data = self.first
             if isinstance(data, Exception):
                 raise data
             r.json = lambda: data
+            if url.endswith(".csv"):
+                text = io.StringIO()
+                if isinstance(data, list) and data:
+                    w = csv.DictWriter(text, data[0].keys())
+                    w.writeheader()
+                    w.writerows(data)
+                r._content = text.getvalue().encode("utf-8-sig")
         return r
 
 
@@ -109,6 +120,13 @@ class FallbackTest(unittest.TestCase):
             if isinstance(old, Exception):
                 self.assertEqual(sum("mopsov" in u for u in site.calls), 8)       # 每個市場只在第一頁重試
 
+    def test_second_official_address_is_used_when_the_first_fails(self):
+        for first in (DEAD, [], [{"改版": 1}], {"error": "x"}):
+            con, site = memory(), Site(DEAD, [open_row("1101", 10)], first)
+            self.run_update(con, site)
+            self.assertEqual(self.rows(con), [("2027-10", "1101", 10, "2027-11-12", "2027-11-12")], first)
+            self.assertEqual(sum("mopsov" not in u for u in site.calls), 4)       # 兩個市場各兩個網址，各一次
+
     def test_healthy_site_never_asks_the_fallback(self):
         con, site = memory(), Site(PAGE, DEAD)
         out = self.run_update(con, site, dt.date(2027, 11, 5), SMALL)
@@ -140,7 +158,7 @@ class FallbackTest(unittest.TestCase):
         self.run_update(con, Site(lambda k, m, i: 403 if (k, m, i) == ("sii", 9, 1) else PAGE, []), dt.date(2027, 11, 5), SMALL)
         self.assertEqual({r[0] for r in self.rows(con)}, {"2027-09", "2027-10"})
         con = memory()                                                            # 上櫃連不上，上市照讀
-        self.run_update(con, Site(lambda k, m, i: DEAD if k == "otc" else page(("1101", 7)), []), dt.date(2027, 11, 5), SMALL)
+        self.run_update(con, Site(lambda k, m, i: DEAD if k == "otc" else page(("1101", 7)), [open_row("1101", 5, ym="11608")]), dt.date(2027, 11, 5), SMALL)
         self.assertEqual([r[:3] for r in self.rows(con)], [("2027-09", "1101", 7), ("2027-10", "1101", 7)])
         self.assertEqual(self.unread, [])
 
