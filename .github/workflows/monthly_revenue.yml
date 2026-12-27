@@ -11,7 +11,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
@@ -27,9 +27,25 @@ jobs:
       - name: 下載、更新、檢查並上傳月營收（只動 monthly_revenue.sqlite3）
         env:
           GH_TOKEN: ${{ github.token }}
+        timeout-minutes: 22
         run: python monthly_revenue.py update --release
+      - name: 確認備援來源仍可用（只比對，不寫入、不影響結果）
+        id: compare
+        continue-on-error: true
+        timeout-minutes: 4
+        run: python monthly_revenue.py compare
+      - name: 備援壞掉時每週一提醒一次
+        if: steps.compare.outcome == 'failure'
+        env:
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+        run: |
+          [ "$(TZ=Asia/Taipei date +%u)" = 1 ] || exit 0
+          curl -s -X POST "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
+            --data-urlencode chat_id="${TG_CHAT_ID}" \
+            --data-urlencode "text=⚠️ 月營收的備援來源有問題（目前營收照常更新）：${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" || true
       - name: 失敗才告警
-        if: failure()
+        if: failure() || cancelled()   # 超時會被記成取消
         env:
           TG_TOKEN: ${{ secrets.TG_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
