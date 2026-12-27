@@ -20,6 +20,14 @@ UNKNOWN_PAYMENT_FROM = pd.Timestamp('2026-10-16')
 PAR_FLEX_FROM = pd.Timestamp('2015-01-01')
 
 
+REPLACES = '取代除權息日'      # 只有備用來源（除權除息預告表）的列才有：這一列取代的原訂日期
+
+
+def replaced_days(row):
+    days = row.get(REPLACES)
+    return days if isinstance(days, list) else []      # 合併成表格後，沒有這欄的列是 NaN
+
+
 def receivable_due(row):
     if row.get('payment') is not None:
         return row['payment']
@@ -107,6 +115,7 @@ def build_events(announcements, close, adjusted, official_cash=None, stock_grant
     # One final record per ex date, not one payment per duplicate disclosure.
     ann = ann.sort_values('公告日期', kind='stable')
     cash_rows, share_rows, cash_period, share_period = {}, {}, {}, {}
+    replaced = []
     for row in ann.to_dict('records'):
         code = str(row.get('symbol', row.get('stock_id')))
         if code not in close.columns:
@@ -116,6 +125,7 @@ def build_events(announcements, close, adjusted, official_cash=None, stock_grant
         if cash > 0 and pd.notna(ex):
             payment = pd.to_datetime(row.get('現金股利發放日'), errors='coerce')
             cash_period[(ex.normalize(),code)] = period_text(row.get('股利所屬期間'))
+            replaced += [(cash_rows, pd.Timestamp(day), code) for day in replaced_days(row) if pd.Timestamp(day) != ex.normalize()]
             cash_rows[(ex.normalize(),code)] = (cash, payment.normalize() if pd.notna(payment) else None, pd.Timestamp(row['公告日期']).normalize())
         stock = number(row.get('盈餘轉增資配股(元/股)')) + number(row.get('法定盈餘公積、資本公積轉增資配股(元/股)'))
         ex = pd.to_datetime(row.get('除權交易日'), errors='coerce')
@@ -124,9 +134,12 @@ def build_events(announcements, close, adjusted, official_cash=None, stock_grant
             face = float(par[1]) if par else 10. if pd.Timestamp(row['公告日期']) < PAR_FLEX_FROM else 0.
             if face > 0:
                 share_period[(ex.normalize(),code)] = period_text(row.get('股利所屬期間'))
+                replaced += [(share_rows, pd.Timestamp(day), code) for day in replaced_days(row) if pd.Timestamp(day) != ex.normalize()]
                 share_rows[(ex.normalize(),code)] = (1 + stock / face, pd.Timestamp(row['公告日期']).normalize())
-    drop_rescheduled(cash_rows, cash_period)
+    drop_rescheduled(cash_rows, cash_period)          # 要先做：正式公告改期過一次、備用來源又改期時，兩個舊日期都要移除
     drop_rescheduled(share_rows, share_period)
+    for rows, day, code in replaced:
+        rows.pop((day, code), None)
     for (day,code),(cash,payment,known_on) in cash_rows.items():
         event(day,code).update(cash=cash,payment=payment,cash_known_on=known_on)
     for (day,code),(ratio,known_on) in share_rows.items():
@@ -165,6 +178,7 @@ def build_events(announcements, close, adjusted, official_cash=None, stock_grant
                     item['unresolved_factor']=prior/ref
                 if '退還' in str(reason) or '現金' in str(reason):
                     matching=ann[(ann['symbol'].astype(str)==code)&(ann['公告日期']<=date)]
+                    if '備用來源' in matching:matching=matching[matching['備用來源'].isna()]    # 預告表沒有面額
                     partext=str(matching.iloc[-1].get('普通股每股面額','10')) if len(matching) else '10'
                     parsed=re.search(r'(\d+(?:\.\d+)?)',partext)
                     par=float(parsed[1]) if parsed else 10.

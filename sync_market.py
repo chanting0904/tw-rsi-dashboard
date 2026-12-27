@@ -9,10 +9,12 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pandas as pd
+import requests
 
 from publish_gate import is_trading, load_holidays, prev_trading_day_str
 from v5_engine.jsonio import write_json
 from v5_engine.market_store import MarketStore, bootstrap
+from v5_engine import ex_rights_fallback, financial_fallback
 from v5_engine.official_sources import (announcement_rows, date_string, fetch,
     financial_tables, financial_value, number, quarter_roe, quote_rows, tables)
 
@@ -152,8 +154,28 @@ def refresh(root=ROOT, through=None, *, getter=fetch):
                 jobs.append((identity, MOPS + 't108sb27', {'step': '1', 'firstin': 'true',
                     'off': '1', 'TYPEK': market, 'year': str(year),
                     'month': '', 'b_date': '', 'e_date': '', 'type': '1'}, True))
+        broken = {}          # 除權息公告頁讀不到的市場 → {頁面: 原因}；改用交易所的除權除息預告表
+        def request_action(identity, url, params, post):
+            try:
+                return request(identity, url, params, post)
+            except requests.RequestException as error:
+                if not identity.startswith('ann:'):
+                    raise
+                broken.setdefault(identity.split(':')[1], {})[identity] = f'{type(error).__name__} {error}'[:60]
+                return identity, url, None
         with ThreadPoolExecutor(max_workers=4) as pool:
-            actions = list(pool.map(lambda x: request(*x), jobs))
+            actions = list(pool.map(lambda x: request_action(*x), jobs))
+        announced = {}
+        for identity, _, body in actions:
+            if identity.startswith('ann:') and body is not None:
+                try:
+                    announced[identity] = announcement_rows(body, through, minimum=minimums[identity])
+                except (ValueError, ImportError, SyntaxError) as error:
+                    broken.setdefault(identity.split(':')[1], {})[identity] = f'{type(error).__name__} {error}'[:60]
+        actions = [r for r in actions if not r[0].startswith('ann:') or r[0] in announced]
+        forecasts = {market: ex_rights_fallback.read(market, getter, through, '除權息公告讀不到（' + '、'.join(sorted(set(pages.values()))) + '），')
+                     for market, pages in sorted(broken.items())}
+        last_read = {market: ex_rights_fallback.last_read(store, market, pages) for market, pages in broken.items()}
 
         with store.db:
             prior_receipt = store.db.execute('SELECT body FROM receipts ORDER BY day DESC LIMIT 1').fetchone()
@@ -186,7 +208,7 @@ def refresh(root=ROOT, through=None, *, getter=fetch):
                 identity, source, _ = response
                 body = keep(response)
                 if identity.startswith('ann:'):
-                    for row in announcement_rows(body, through, minimum=minimums[identity]):
+                    for row in announced[identity]:
                         future = max(row.get('除息交易日') or '', row.get('除權交易日') or '')
                         if future <= cutoff:
                             continue
@@ -198,6 +220,17 @@ def refresh(root=ROOT, through=None, *, getter=fetch):
                         save_references(store, document, identity, source, cutoff, ahead, through)
                     else:
                         save_references(store, document, identity, source, cutoff, through)
+            receipt['announcement_fallback'] = []
+            for market in ('sii', 'otc'):
+                if market not in broken:         # 正式公告讀得到，備用資料全部作廢
+                    store.db.execute('DELETE FROM announcements WHERE source=?', ('forecast:' + market,))
+                    continue
+                rows, source = forecasts[market]
+                added = ex_rights_fallback.apply(store, market, rows, through, cutoff, last_read[market], load_holidays())
+                why = '、'.join(sorted(set(broken[market].values())))
+                receipt['announcement_fallback'].append(f'{market}：{why}，改用預告表，補 {len(added)} 筆')
+                receipt['sources'].append(dict(name='forecast:' + market, source=source, sha256=''))
+                print(f'::warning::{market} 除權息公告讀不到（{why}），改用交易所預告表，補 {len(added)} 筆：{"、".join(added[:10])}')
             for identity, rows in effective.items():
                 restore_reductions(store, identity, cutoff, rows)
             apply_manual_actions(store, Path(root) / MANUAL_ACTIONS, cutoff, through)
@@ -406,21 +439,66 @@ def update_financials(store, root, through, checked_at, getter, receipt):
     companies = {str(r['stock_id']): r for r in pd.DataFrame(store.get('company_basic_info')).to_dict('records')}
     latest_values = {(name, code): value for name, code, value in store.db.execute('SELECT dataset,code,value FROM values_by_date ORDER BY day')}
     baseline_values = {name: store.financial(name).ffill().iloc[-1] for name in ('fundamental_features:ROE稅後', 'financial_statement:股本')}
+    general = financial_effective_date({}, year, quarter, load_holidays())    # 一般公司的公告期限
+    dead, receipt['financial_fallback'] = False, []
+    ask = financial_fallback.remember_dead_hosts(getter)
     for market in ['sii', 'otc']:
-        for y, q in periods:
+        unpublished = False
+        for y, q in reversed(periods):      # 先讀上一季，備援才能核對家數
             for kind in ['income', 'balance']:
                 key = f'financial:{market}:{y}Q{q}:{kind}'
-                saved = store.db.execute('SELECT checked_at,body FROM documents WHERE identity=?', (key,)).fetchone()
+                saved = store.db.execute('SELECT checked_at,body,source FROM documents WHERE identity=?', (key,)).fetchone()
                 age = (dt.datetime.fromisoformat(checked_at) - dt.datetime.fromisoformat(saved[0])).total_seconds() if saved else None
-                if saved and ((y, q) != (year, quarter) or 0 <= age < 21600):
+                prior, borrowed = (y, q) != (year, quarter), saved and saved[2].startswith(financial_fallback.PREFIX)
+                if saved and (prior and (dead or not borrowed) or not prior and 0 <= age < 21600):
                     body = zlib.decompress(saved[1])
                 else:
                     source = MOPS + ('t163sb04' if kind == 'income' else 't163sb05')
-                    body = getter(source, {'step': '1', 'firstin': '1', 'off': '1', 'isQuery': 'Y',
-                        'TYPEK': market, 'year': str(y - 1911), 'season': f'{q:02d}'}, post=True)
-                    financial_tables(body)
-                    store.save_document(key, checked_at, source, body)
+                    try:
+                        if dead:
+                            raise ValueError('舊站先前已連不上')
+                        body = getter(source, {'step': '1', 'firstin': '1', 'off': '1', 'isQuery': 'Y',
+                            'TYPEK': market, 'year': str(y - 1911), 'season': f'{q:02d}'}, post=True)
+                        financial_tables(body)
+                    except (requests.RequestException, ValueError) as error:
+                        dead = dead or isinstance(error, requests.RequestException)
+                        if saved and prior:         # 上一季已有備用資料，只是想換回舊站的；還是讀不到就照用
+                            frames[market, y, q, kind] = {r['code']: r for r in financial_tables(zlib.decompress(saved[1]))}
+                            continue
+                        label, today = f'{market} {y}Q{q} {kind}', dt.date.fromisoformat(checked_at[:10])
+                        due = [code for code in frames.get((market, prior_year, prior_quarter, kind), {})
+                               if financial_effective_date(companies.get(code, {}), y, q, load_holidays()) < today]
+                        if prior:       # 上一季存下來後不再重讀，家數改用最近有交易的公司核對
+                            due = [code for code, in store.db.execute(
+                                'SELECT DISTINCT code FROM bars WHERE source=? AND day=(SELECT max(day) FROM bars)',
+                                ({'sii': 'TWSE', 'otc': 'TPEx'}[market],)) if code in companies]
+                        try:
+                            body, source, note = financial_fallback.document(market, kind, y, q, getter=ask,
+                                general=financial_effective_date({}, y, q, load_holidays()),
+                                today=today, holidays=load_holidays(),
+                                due=(due, [c for c in due if '金融' in str(companies.get(c, {}).get('產業類別', ''))]),
+                                saved=zlib.decompress(saved[1]) if saved else None,
+                                saved_day=financial_fallback.data_day(saved[2], saved[0]) if saved else None)
+                        except financial_fallback.NotYet as pending:
+                            # 只有保險業較早到期；一般公司的期限還沒到，兩個來源都沒有就是尚未公布，繼續用上一季。
+                            if (y, q) != (year, quarter) or through >= general.isoformat():
+                                raise ValueError(f'{label} 舊站讀不到，{pending}') from error
+                            print(f'::warning::{label} 舊站讀不到，開放資料也還沒有這一季，期限（{general}）前先沿用已有的資料')
+                            receipt['financial_fallback'].append(f'{label}：兩個來源都還沒有，先沿用已有的資料')
+                            if not saved:
+                                unpublished = True
+                                break
+                            body, source, note = zlib.decompress(saved[1]), None, '期限前已存的資料'
+                        except ValueError as second:
+                            raise ValueError(f'{label} 舊站與開放資料都讀不到：{type(error).__name__}；{second}') from error
+                        if source or '完整' in note:
+                            receipt['financial_fallback'].append(f'{label}：{note}')
+                        print(f'::warning::{label} 舊站讀不到（{type(error).__name__}），改用{note}')
+                    if source:           # 沿用已存的只改來源註記，讀取日不變
+                        store.save_document(key, saved[0] if source.endswith(financial_fallback.KEPT) else checked_at, source, body)
                 frames[market, y, q, kind] = {r['code']: r for r in financial_tables(body)}
+        if unpublished:
+            continue
         # Never replace a frozen historical ROE with a newly fetched/revised report.
         current = frames[market, year, quarter, 'income']
         old = frames[market, prior_year, prior_quarter, 'income']

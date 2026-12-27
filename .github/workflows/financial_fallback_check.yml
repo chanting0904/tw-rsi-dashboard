@@ -1,0 +1,32 @@
+name: 備用資料來源檢查
+on:
+  schedule:
+    - cron: '0 1 * * 1'    # 台北週一 09:00；只比對，不寫入
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: requirements.txt
+      - run: pip install -q -r requirements.txt
+      - run: python -u -m v5_engine.financial_fallback
+      - name: 除權息預告表
+        if: success() || failure()
+        run: python -u -m v5_engine.ex_rights_fallback
+      - name: 有問題才通知
+        if: failure() || cancelled()
+        env:
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+        run: |
+          curl -s -X POST "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
+            --data-urlencode chat_id="${TG_CHAT_ID}" \
+            --data-urlencode "text=⚠️ 季財報或除權息的官方來源檢查有問題，請看是哪一個來源（兩個都壞時會停止產生買賣清單）：${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" || true

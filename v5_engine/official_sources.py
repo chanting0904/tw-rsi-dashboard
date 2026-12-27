@@ -102,7 +102,11 @@ def quote_rows(document, market, day):
 
 def financial_tables(body, minimum=1):
     parsed = []
-    for frame in pd.read_html(StringIO(body.decode('utf-8')), displayed_only=False):
+    try:
+        frames = pd.read_html(StringIO(body.decode('utf-8')), displayed_only=False)
+    except (ImportError, SyntaxError) as error:   # 沒有表格時 pandas 會改找沒安裝的 html5lib；空白回覆是 XMLSyntaxError
+        raise ValueError('官方財報不完整或被擋住') from error
+    for frame in frames:
         frame.columns = [re.sub(r'\s+', '', str(c[-1] if isinstance(c, tuple) else c)) for c in frame.columns]
         key = next((c for c in frame.columns if c in ('公司代號', '公司代码')), None)
         if key is None:
