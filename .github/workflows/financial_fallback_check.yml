@@ -8,7 +8,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -17,16 +17,16 @@ jobs:
           cache: 'pip'
           cache-dependency-path: requirements.txt
       - run: pip install -q -r requirements.txt
-      - run: python -u -m v5_engine.financial_fallback
+      - run: python -u -m v5_engine.financial_fallback || (sleep 300 && python -u -m v5_engine.financial_fallback)    # 短暫斷線不通知，5 分鐘後再試一次
       - name: 除權息預告表
         if: success() || failure()
-        run: python -u -m v5_engine.ex_rights_fallback
+        run: python -u -m v5_engine.ex_rights_fallback || (sleep 300 && python -u -m v5_engine.ex_rights_fallback)    # 短暫斷線不通知，5 分鐘後再試一次
       - name: 有問題才通知
         if: failure() || cancelled()
         env:
           TG_TOKEN: ${{ secrets.TG_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
         run: |
-          curl -s -X POST "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
+          curl -s -o /dev/null -X POST "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
             --data-urlencode chat_id="${TG_CHAT_ID}" \
             --data-urlencode "text=⚠️ 季財報或除權息的官方來源檢查有問題，請看是哪一個來源（兩個都壞時會停止產生買賣清單）：${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" || true

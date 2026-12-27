@@ -226,6 +226,6 @@ jobs:
         run: |
           reason=""
           if [ -f output/last_error.txt ]; then reason="原因：$(cat output/last_error.txt)"$'\n'; fi
-          curl -s -X POST "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
+          curl -s -o /dev/null -X POST "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
             --data-urlencode chat_id="${TG_CHAT_ID}" \
             --data-urlencode "text=❌ V5 自動化流程失敗：${GITHUB_WORKFLOW} #${GITHUB_RUN_NUMBER}"$'\n'"${reason}詳細：${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" || true
