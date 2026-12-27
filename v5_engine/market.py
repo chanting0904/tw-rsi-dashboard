@@ -172,6 +172,10 @@ def load_market(config, root, *, live_rebalance=None, data_root=None, token=None
     # its trailing EWM (V6); entry/exit eligibility remains unchanged.
     from .config import rank_scores
     context.a_rank_scores = rank_scores(r20s, config)
+    if config.revenue_weight_periods:
+        from .revenue_weight import load as load_revenue
+        context.revenue_acceleration = load_revenue(Path(data_root or root) / 'local_db' / 'monthly_revenue.sqlite3', close.index, close.columns,
+                                                    config.revenue_weight_periods, live_signal_day=SIGNAL_DAY, moves=closure_moves, holidays=holidays)
     context.adjusted_close = adjusted
     context.corporate_events = events
     delivery_path = Path(root)/'v5_engine/share_delivery_events.json'

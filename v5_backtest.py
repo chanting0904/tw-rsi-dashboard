@@ -3,7 +3,7 @@ import argparse
 import csv
 import os
 from pathlib import Path
-from v5_engine.config import StrategyConfig
+from v5_engine.config import StrategyConfig, REVENUE_WEIGHT_PERIODS
 
 
 def write_report(ctx, result, destination, root):
@@ -54,7 +54,7 @@ def main(argv=None):
     destination = Path(args.output_dir) if args.output_dir else root / 'research_output'
     if destination.resolve() == (root / 'output').resolve():
         raise ValueError('研究報表不得覆蓋正式output')
-    ctx = load_market(StrategyConfig(start_capital=args.capital), root, data_root=os.environ.get('V5_DATA_ROOT'))
+    ctx = load_market(StrategyConfig(start_capital=args.capital, revenue_weight_periods=REVENUE_WEIGHT_PERIODS), root, data_root=os.environ.get('V5_DATA_ROOT'))
     result = run(ctx)
     write_report(ctx, result, destination, root)
     print('Research reports:', destination)

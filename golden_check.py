@@ -26,8 +26,9 @@ def snapshot():
     SS.refresh_security_status = lambda *a, **k: json.loads((ROOT / 'output' / 'security_status.json').read_text(encoding='utf-8'))
     import v5_engine.market as M
     import v5_engine.simulation as S
-    from v5_engine.config import StrategyConfig
-    ctx = M.load_market(StrategyConfig(), '.')
+    from v5_engine.config import StrategyConfig, REVENUE_WEIGHT_PERIODS
+    # 用正式設定：換版的啟用日若誤填成過去日期，這裡會失敗
+    ctx = M.load_market(StrategyConfig(revenue_weight_periods=REVENUE_WEIGHT_PERIODS), '.')
     end = pd.Timestamp(END)
     if ctx.close.index[-1] < end:
         raise SystemExit(f'本機資料只到 {ctx.close.index[-1].date()}，不足以比對到 {END}')

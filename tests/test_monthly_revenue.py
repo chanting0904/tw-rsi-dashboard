@@ -127,6 +127,15 @@ class FallbackTest(unittest.TestCase):
             self.assertEqual(self.rows(con), [("2027-10", "1101", 10, "2027-11-12", "2027-11-12")], first)
             self.assertEqual(sum("mopsov" not in u for u in site.calls), 4)       # 兩個市場各兩個網址，各一次
 
+    def test_rows_found_after_the_evening_plan_are_usable_from_the_next_day(self):
+        for hour, want in ((17, "2027-11-05"), (20, "2027-11-06")):
+            con = memory()
+            clock = mock.Mock(wraps=dt.datetime)
+            clock.now.return_value = dt.datetime(2027, 11, 5, hour, 20, tzinfo=mr.TPE)
+            with mock.patch.object(mr.dt, "datetime", clock):
+                self.run_update(con, Site(PAGE, []), None, SMALL)
+            self.assertEqual({r[3:] for r in self.rows(con)}, {(want, "2027-11-05")})
+
     def test_healthy_site_never_asks_the_fallback(self):
         con, site = memory(), Site(PAGE, DEAD)
         out = self.run_update(con, site, dt.date(2027, 11, 5), SMALL)

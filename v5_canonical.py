@@ -2,7 +2,7 @@
 import argparse
 import os
 from pathlib import Path
-from v5_engine.config import StrategyConfig
+from v5_engine.config import StrategyConfig, REVENUE_WEIGHT_PERIODS
 
 
 def main(argv=None):
@@ -17,7 +17,7 @@ def main(argv=None):
     if args.live_rebalance and (args.report_only or args.end):
         parser.error('本週計畫不能同時使用報表模式或歷史截止日')
     try:
-        config = StrategyConfig(start_capital=args.capital)
+        config = StrategyConfig(start_capital=args.capital, revenue_weight_periods=REVENUE_WEIGHT_PERIODS)
         from v5_engine.market import load_market
         from v5_engine.pipeline import publish
         root = Path(__file__).resolve().parent

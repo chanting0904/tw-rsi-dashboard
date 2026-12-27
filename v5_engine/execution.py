@@ -4,6 +4,7 @@ import pandas as pd
 from .selection import select_universe
 from .fees import OrderFees
 from .security_status import can_trade
+from .revenue_weight import multipliers
 
 
 def execute_week(ctx, positions, cash, day, mode, coefs, limit_up, limit_dn, record=True):
@@ -15,10 +16,12 @@ def execute_week(ctx, positions, cash, day, mode, coefs, limit_up, limit_dn, rec
     EXPOSURE_MIN, EXPOSURE_MAX, EXPOSURE_AIM = cfg.exposure_min, cfg.exposure_max, cfg.exposure_aim
     fees = OrderFees(cfg, getattr(ctx, "security_types", None))
     _c1, _c2, _c3 = coefs
-    def coef_of(rank):
-        return _c1 if rank <= 5 else (_c2 if rank <= 10 else _c3)
     px = open_.loc[wk] if mode == 'open' else close.loc[wk]
     want, want_rank, want_set, a_w, b_w = select_universe(ctx, pos, wk)
+    revenue = multipliers(getattr(ctx, 'revenue_acceleration', None), wk, want_rank)
+    def coef_of(rank):
+        # 只在買進時呼叫；買進後的比重鎖在持股的 wc，直到賣出。
+        return (_c1 if rank <= 5 else (_c2 if rank <= 10 else _c3)) * revenue.get(rank, 1.)
     for code in want['A']:
         if code in pos:pos[code]['pool']='A'
     trades, weekly_plans = [], []

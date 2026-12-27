@@ -7,6 +7,7 @@ from .recommendations import recommendation_metadata
 from .config import STRATEGY_COEFFICIENTS
 from .security_status import snapshot_hash, can_trade
 from .price_limits import limit_state
+from .revenue_weight import active
 
 def classify_day(wp, trades_df):
     tdate = wp["date"]
@@ -182,7 +183,8 @@ def canonical_for(ctx, wp, trades_df, commit_sha):
         "execution_policy": wp.get("execution_policy", "legacy_v4"),
         "selection_mode": "single_ranked_pool",
         "selection_rules": {"a_rank_method": "ewm", "a_rank_span": cfg.a_rank_span, "a_coefficients": list(STRATEGY_COEFFICIENTS), "a_entry_rank": cfg.max_hold_a,
-                            "a_retention_rank": cfg.a_retention_rank},
+                            "a_retention_rank": cfg.a_retention_rank,
+                            **({"revenue_weight": "rma3_6_top30_x1.5_bottom30_x0.5"} if active(cfg.revenue_weight_periods, (getattr(ctx, "closure_moves", None) or {}).get(wp["date"], wp["date"])) else {})},
         "start_capital": cfg.start_capital, "buy_fee": cfg.buy_fee, "sell_fee": cfg.sell_fee,
         "minimum_commission": cfg.minimum_commission,
         "fee_model": {"commission_rate": cfg.buy_fee, "minimum_commission": cfg.minimum_commission,

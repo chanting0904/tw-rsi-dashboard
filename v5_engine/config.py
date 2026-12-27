@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import date
 import math
 
 
@@ -20,6 +21,8 @@ class StrategyConfig:
     a_retention_rank: int = 20
     cap_threshold: float = 6e5
     delisted_valuation: str = 'zero'
+    # 營收加速加減碼的啟用期間 ((開始調倉日, 結束調倉日或 None), …)；空白＝純 V6。
+    revenue_weight_periods: tuple = ()
 
     def __post_init__(self):
         if not math.isfinite(self.start_capital) or self.start_capital <= 0:
@@ -35,9 +38,17 @@ class StrategyConfig:
             raise ValueError('A retention rank must cover the entry rank limit')
         if self.delisted_valuation not in ('zero', 'last_quote'):
             raise ValueError('Unknown delisted asset valuation policy')
+        ends = None
+        for start, end in self.revenue_weight_periods:
+            if date.fromisoformat(start) <= (ends or date.min) or (end is not None and date.fromisoformat(end) < date.fromisoformat(start)):
+                raise ValueError('營收加速啟用期間必須依序且不重疊')
+            ends = date.max if end is None else date.fromisoformat(end)
 
 
 STRATEGY_COEFFICIENTS = (2.5, 1.0, .5)
+# 正式計畫使用的啟用期間。2027-02-02 複審後使用者決定要換，才填 (('2027-02-12', None),)；
+# 之後換回 V6 就補上結束日，不要刪掉，否則過去的比重會被改寫。
+REVENUE_WEIGHT_PERIODS = ()
 
 
 def rank_scores(r20s, config):

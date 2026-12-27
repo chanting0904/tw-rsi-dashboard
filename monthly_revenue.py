@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""上市櫃月營收資料庫（研究用；選股與調倉不讀取這份資料）。
+"""上市櫃月營收資料庫（選股不讀取；只有啟用「營收加速加減碼」後，新買進的比重才會用到）。
 
     python monthly_revenue.py update                 # 排程：抓最近兩個月（新公布與更正）
     python monthly_revenue.py backfill 2013-01       # 一次性補歷史（較慢，每頁間隔數秒）
@@ -58,6 +58,7 @@ SCHEMA = """CREATE TABLE IF NOT EXISTS revenue(
     PRIMARY KEY (ym, code))"""
 # 每家數字「反映到哪一天」：舊站是讀取日、備援是出表日。備援只能蓋掉比它舊的數字
 SEEN = "CREATE TABLE IF NOT EXISTS seen(ym TEXT NOT NULL, code TEXT NOT NULL, day TEXT NOT NULL, PRIMARY KEY (ym, code))"
+PLAN_CUTOFF = dt.time(19, 30)    # 台北時間；晚上 20:00 產生隔天的計畫，這之後才抓到的營收當晚用不到，隔天才算可用
 OLD_SITE_BUDGET = 600    # 秒；舊站拖太久就改用備援，留時間上傳
 
 
@@ -211,10 +212,10 @@ def connect():
     return con
 
 
-def store(con, market, y, m, rows, source, now):
-    """新增或更新；已有資料只在數值變動時更新，available 與 source 保留第一次的紀錄。"""
+def store(con, market, y, m, rows, source, now, usable=None):
+    """新增或更新；已有資料只在數值變動時更新，available 與 source 保留第一次的紀錄。usable：這次新增資料的可用日，預設當天。"""
     ym = f"{y:04d}-{m:02d}"
-    first = (now if source == "live" else deadline(y, m)).isoformat()
+    first = ((usable or now) if source == "live" else deadline(y, m)).isoformat()
     added = changed = 0
     for code, (name, rev, ly) in rows.items():
         old = con.execute("SELECT revenue, last_year FROM revenue WHERE ym=? AND code=?", (ym, code)).fetchone()
@@ -260,7 +261,9 @@ def session():
 
 def update(con, now=None):
     """抓最近兩個月。回傳兩個來源都讀不到的市場月份（呼叫端先上傳已抓到的，再以失敗結束，才會發通知）。"""
+    late_run = now is None and dt.datetime.now(TPE).time() >= PLAN_CUTOFF
     now = now or today()
+    usable = now + dt.timedelta(days=1) if late_run else now
     s, cache, unread = session(), {}, []
     dead, gone, began = set(), set(), time.monotonic()   # dead 連不上的市場；gone 連舊月份都沒有的市場
     for y, m in (prev_month(now.year, now.month, 2), prev_month(now.year, now.month)):
@@ -280,7 +283,7 @@ def update(con, now=None):
                         dead.add(market)
             rows = {**pages.get(0, {}), **pages.get(1, {})}
             if rows:
-                added, changed = store(con, market, y, m, rows, "live", now)
+                added, changed = store(con, market, y, m, rows, "live", now, usable)
                 mark(con, y, m, rows, now)
                 con.commit()
                 print(f"{label}：共 {len(rows)} 筆，新增 {added}、更正 {changed}")
@@ -305,7 +308,7 @@ def update(con, now=None):
                 continue
             made = min(made, now)
             use = newer_only(con, y, m, extra, made)
-            added, changed = store(con, market, y, m, use, "live", now)
+            added, changed = store(con, market, y, m, use, "live", now, usable)
             mark(con, y, m, use, made)
             con.commit()
             print(f"::warning::{label} 使用備援（{made} 出表）：共 {len(extra)} 筆，新增 {added}、更正 {changed}")
@@ -353,7 +356,7 @@ def backfill(con, start):
     end = prev_month(now.year, now.month)
     for y, m in months(start, end):
         for market in MARKETS:
-            if count(con, market, y, m) >= MIN_ROWS[market]:
+            if complete(con, market, y, m):
                 continue
             rows = fetch(market, y, m, s, pause=3)
             if not rows or len(rows) < MIN_ROWS[market]:
