@@ -14,7 +14,7 @@ SHADOW = '''# 影子紀錄
 | 版本 | 五日平均 | 減 V6 | 只看週五 | 減 V6 |
 |---|---|---|---|---|
 | V6 原版 | -1.31% | — | -8.47% | — |
-| V7 64（SRc＋衰減 S45，複審主案） | -9.76% | -8.45 點 | -15.78% | -7.31 點 |
+| V7 64（SRc＋衰減 S45，複審主案） | -9.76% | -8.44 點 | -15.78% | -7.32 點 |
 | 只用營收加速（RMA，觀察） | -0.76% | +0.55 點 | -9.84% | -1.37 點 |
 '''
 MONITOR = '''【營收加速】2026-10-02～2027-02-01，82 個交易日，累計 -3.42 百分點 → 警報：現象可能失效
@@ -35,12 +35,14 @@ e60    歷史起伏 0.22 逐月 {1: 8.8}｜t 0.33
 class ReviewReportTest(unittest.TestCase):
     def test_table_is_read_from_the_review_section_only(self):
         rows = R.read_shadow(SHADOW, '2026-10-02', '2027-02-01')
-        self.assertEqual(rows[R.V6], [-1.31, -8.47])
-        self.assertEqual(rows[R.RMA], [-0.76, -9.84])
+        self.assertEqual(rows[R.V6], [-1.31, -8.47, 0, 0])
+        self.assertEqual(rows[R.RMA], [-0.76, -9.84, .55, -1.37])
+        self.assertEqual(rows[R.V7][2:], [-8.44, -7.32])   # 用原表的差距，不是 −9.76−(−1.31)＝−8.45
 
     def test_wrong_dates_months_or_failed_lookups_stop_the_report(self):
         for text, start, end in ((SHADOW, '2026-10-02', '2027-02-02'), (SHADOW, '2026-10-01', '2027-02-01'),
                                  (SHADOW.replace('最新 2026-12', '最新 2026-11'), '2026-10-02', '2027-02-01'),
+                                 (SHADOW.replace('1997 筆', '300 筆'), '2026-10-02', '2027-02-01'),
                                  (SHADOW + '⚠ 配股查詢失敗：1101', '2026-10-02', '2027-02-01'),
                                  (SHADOW.replace('只用營收加速（RMA，觀察）', '改名'), '2026-10-02', '2027-02-01'), ('', 'a', 'b')):
             with self.assertRaises(SystemExit):
@@ -53,9 +55,10 @@ class ReviewReportTest(unittest.TestCase):
         text = '\n'.join(R.verdict(rows))
         self.assertIn('只用營收加速（RMA，觀察）**：五日平均 +0.55 點，贏 V6', text)
         self.assertIn('不算確定的輸贏', text)
-        self.assertRegex(text, r'V7 64[^\n]*-8\.45 點，沒有贏 V6 → 照你的規則\*\*不換')
+        self.assertRegex(text, r'V7 64[^\n]*-8\.44 點，沒有贏 V6 → 照你的規則\*\*不換')
         self.assertNotIn('兩個都領先', text)
-        self.assertIn('兩個都領先', '\n'.join(R.verdict({R.V6: [0, 0], R.V7: [5, 1], R.RMA: [3, 1]})))
+        self.assertIn('兩個都領先', '\n'.join(R.verdict({R.V6: [0, 0, 0, 0], R.V7: [5, 1, 5, 1], R.RMA: [3, 1, 3, 1]})))
+        self.assertIn('打平', '\n'.join(R.verdict({R.V6: [0, 0, 0, 0], R.V7: [0, 1, 0, 1], R.RMA: [0, 1, 0, 1]})))
 
     def test_monitor_reading_follows_the_rules_fixed_in_advance(self):
         m = R.read_monitor(MONITOR)
@@ -67,6 +70,8 @@ class ReviewReportTest(unittest.TestCase):
         self.assertIn('較明確的壞消息', R.reading({**m, '弱勢出場': (82, -2, '警報', 1.1)}))
         self.assertIn('中等壞消息', R.reading({**m, '強勢': (82, 0, '注意', 1.9)}))
         self.assertIn('明確的壞消息', R.reading({**calm, '營收加速': (82, -3, '警報', 1.0)}))
+        self.assertIn('**明確的壞消息**：營收加速注意、弱勢出場警報', R.reading({**calm, '營收加速': (82, -1, '注意', 1.0), '弱勢出場': (82, -3, '警報', 1.0)}))
+        self.assertIn('四成五', R.reading(calm))
         self.assertIn('先記下', R.reading({**calm, '強勢': (82, 0, '注意', 1.0)}))
         with self.assertRaises(SystemExit):
             R.read_monitor(MONITOR.replace('【強勢】', '【其他】'))
@@ -76,6 +81,18 @@ class ReviewReportTest(unittest.TestCase):
         self.assertEqual(R.read_adjusted(ADJUSTED, '2026-12-24')[1], {'d': -5.79, 'e': -3.46})
         with self.assertRaises(SystemExit):
             R.read_adjusted(ADJUSTED, '2027-03-31')
+
+    def test_report_stops_when_a_monitor_line_covers_fewer_days(self):
+        import pandas as pd
+        rows, m = R.read_shadow(SHADOW, '2026-10-02', '2027-02-01'), R.read_monitor(MONITOR)
+        make = lambda days: R.build('2026-10-02', '2027-02-01', rows, m, (1, {'d': -.4, 'e': .7}), pd.Series([5] * days), 'w', 'm', 'a')
+        self.assertIn('共 82 天', make(82))
+        with self.assertRaises(SystemExit):
+            make(83)
+
+    def test_report_can_be_printed_when_output_is_redirected(self):
+        source = Path(R.__file__).read_text(encoding='utf-8')
+        self.assertIn("sys.stdout.reconfigure(encoding='utf-8'", source.split("if __name__ == '__main__':")[1])
 
 
 if __name__ == '__main__':
