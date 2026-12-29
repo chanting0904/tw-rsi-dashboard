@@ -85,11 +85,34 @@ class ReviewReportTest(unittest.TestCase):
     def test_report_stops_when_a_monitor_line_covers_fewer_days(self):
         import pandas as pd
         rows, m = R.read_shadow(SHADOW, '2026-10-02', '2027-02-01'), R.read_monitor(MONITOR)
-        make = lambda days: R.build('2026-10-02', '2027-02-01', rows, m, (1, {'d': -.4, 'e': .7}), pd.Series([5] * days), 'w', 'm', 'a', '| 網頁表 |')
+        make = lambda days: R.build('2026-10-02', '2027-02-01', rows, m, (1, {'d': -.4, 'e': .7}), pd.Series([5] * days), 'w', 'm', 'a', '| 網頁表 |', 3.456)
         self.assertIn('共 82 天', make(82))
         self.assertIn('| 網頁表 |', make(82))
+        self.assertIn('| 0050 含息（對照，不列入換版規則） | +3.46% | +4.77 點 | +3.46% | +11.93 點 |', make(82))
         with self.assertRaises(SystemExit):
             make(83)
+
+    def test_0050_is_total_return_from_the_start_close_and_stops_on_gaps(self):
+        import pandas as pd
+        import warning_line as WL
+        self.assertEqual(R.read_etf('0050 含息 -1.2345%｜2026-10-22 之後的除息日：無\n'), -1.2345)
+        with self.assertRaises(SystemExit):
+            R.read_etf('0050 缺交易日')
+        days = pd.DatetimeIndex(['2026-10-01', '2026-10-02', '2026-10-05', '2026-10-06'])
+        base = pd.Series([90., 100.], index=days[:2])
+        raw = pd.Series([200., 198., 202.], index=days[1:])        # 10/5 除息 4 元：前收 200、參考價 196
+        old = WL.closes, WL.ex_days
+        try:
+            WL.closes, WL.ex_days = (lambda a, b: raw), (lambda a, b: {days[2]: 200 / 196})
+            series, _ = WL.extend(base, days[3], days)
+            self.assertAlmostEqual(WL.period_gain(series, days[1], days[3]), (202 / 196 - 1) * 100)
+            WL.closes = lambda a, b: raw.drop(days[2])
+            with self.assertRaises(SystemExit):
+                WL.extend(base, days[3], days)
+        finally:
+            WL.closes, WL.ex_days = old
+        with self.assertRaises(SystemExit):
+            WL.period_gain(series, pd.Timestamp('2026-10-04'), days[3])
 
     def test_report_can_be_printed_when_output_is_redirected(self):
         source = Path(R.__file__).read_text(encoding='utf-8')

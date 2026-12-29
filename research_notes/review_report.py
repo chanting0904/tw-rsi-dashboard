@@ -76,6 +76,14 @@ def read_adjusted(text, end):
     return month, out
 
 
+def read_etf(text):
+    """warning_line.py etf 的輸出 → 0050 含息累計報酬（%）。"""
+    m = re.search(r'^0050 含息 ([+-]\d+\.\d+)%', text, re.M)
+    if not m:
+        raise SystemExit('0050 含息報酬讀不到，不出報告')
+    return float(m[1])
+
+
 def verdict(rows):
     """照使用者規則：五日平均累計仍輸 V6 就不換；只列結果，不替使用者決定。"""
     out, ahead = [], []
@@ -136,7 +144,7 @@ def list_sizes(start, end):
     return n[(n.index >= pd.Timestamp(start)) & (n.index <= pd.Timestamp(end))]
 
 
-def build(start, end, rows, monitor, adjusted, sizes, warning, monitor_text, adjusted_text, web):
+def build(start, end, rows, monitor, adjusted, sizes, warning, monitor_text, adjusted_text, web, etf):
     month, value = adjusted
     missing = [f'{k} {monitor[k][0]} 天' for k in ('營收加速', '強勢', '弱勢出場') if monitor[k][0] != len(sizes)]
     if missing:
@@ -148,6 +156,8 @@ def build(start, end, rows, monitor, adjusted, sizes, warning, monitor_text, adj
     for n in (V6, RMA, V7):
         gap = [f'{rows[n][i]:+.2f} 點' if n != V6 else '—' for i in (2, 3)]
         lines.append(f'| {n} | {rows[n][0]:+.2f}% | {gap[0]} | {rows[n][1]:+.2f}% | {gap[1]} |')
+    lines.append(f'| 0050 含息（對照，不列入換版規則） | {etf:+.2f}% | {etf - rows[V6][0]:+.2f} 點 | {etf:+.2f}% | {etf - rows[V6][1]:+.2f} 點 |')
+    lines += ['', '0050 是買進不動、股息再投入，沒扣手續費；各版本已扣買賣成本。幾個月的輸贏不能證明誰比較好，要看停用警戒線的滿 2 年那一條。']
     lines += ['', f'以 {start} 收盤為起點。後面的警戒線表以實盤起點前一天收盤為起點，所以 V6 的數字會略有不同。', '',
               *verdict(rows), '', '## 照網頁實際給你的清單操作', '', web.strip(), '',
               '- 只供參考，不改上面的規則。網頁的清單續抱股多半不動，所以和上表不同。',
@@ -180,9 +190,10 @@ def main(start, end):
     monitor = read_monitor(monitor_text)
     adjusted_text = run('revenue_adjusted.py', start, end)
     adjusted = read_adjusted(adjusted_text, end)
+    etf = read_etf(run('warning_line.py', 'etf', start, end))
     warning = run('warning_line.py', end)
     web = run('web_plan_compare.py', start, end)
-    text = build(start, end, rows, monitor, adjusted, list_sizes(start, end), warning, monitor_text, adjusted_text, web)
+    text = build(start, end, rows, monitor, adjusted, list_sizes(start, end), warning, monitor_text, adjusted_text, web, etf)
     out = ROOT / 'research_output' / f'review_{end}.md'
     out.parent.mkdir(exist_ok=True)
     out.write_text(text, encoding='utf-8')

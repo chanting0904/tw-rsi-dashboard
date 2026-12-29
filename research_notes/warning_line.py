@@ -8,6 +8,7 @@ V6 用影子紀錄同一支引擎，五個調倉日各跑一次。
 除息日用證交所「除權除息計算結果表」的 前收盤÷參考價 還原；資料不完整就停止，不出表。
 約需 2～3 分鐘，會連線證交所。
   python research_notes/warning_line.py 2027-02-01      出表
+  python research_notes/warning_line.py etf 2026-10-02 2027-02-01   只印 0050 含息累計報酬（複審主表用）
   python research_notes/warning_line.py check           用 2025-07 起的已知除息驗證還原方法
 """
 import json
@@ -154,6 +155,23 @@ def main(end):
         print('「滿 2 年仍輸 0050」最早 2028-10-01 才能判定。')
 
 
+def period_gain(series, start, end):
+    """start 收盤到 end 收盤的報酬（%）；任一天沒有收盤就停止，不拿前一天代替。"""
+    if start not in series.index or end not in series.index or start >= end:
+        raise SystemExit(f'0050 沒有 {start.date()} 或 {end.date()} 的收盤，不出表')
+    return (series[end] / series[start] - 1) * 100
+
+
+def etf(start, end):
+    from v5_engine.market_store import MarketStore
+    days = pd.DatetimeIndex(pd.to_datetime(MarketStore('.').get('price:收盤價').index))
+    if days[-1] < end:
+        raise SystemExit(f'本機行情只到 {days[-1].date()}，不到 {end.date()}；先更新 local_db')
+    base = load_base()[:end]
+    series, factor = extend(base, end, days) if base.index[-1] < end else (base, {})
+    print(f'0050 含息 {period_gain(series, start, end):+.4f}%｜{base.index[-1].date()} 之後的除息日：{"、".join(str(d.date()) for d in factor if d > start) or "無"}')
+
+
 def check():
     base = load_base()
     past = base[:'2025-07-01']
@@ -165,6 +183,8 @@ def check():
 if __name__ == '__main__':
     if sys.argv[1] == 'day':
         run_day(int(sys.argv[2]), sys.argv[3])
+    elif sys.argv[1] == 'etf':
+        etf(pd.Timestamp(sys.argv[2]), pd.Timestamp(sys.argv[3]))
     elif sys.argv[1] == 'check':
         check()
     else:
