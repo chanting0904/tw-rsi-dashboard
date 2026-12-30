@@ -134,26 +134,26 @@ test('published weekly list carries to next week share-for-share whatever prices
  }
 });
 
-// 錢不夠時的新買順序：2027-01-08 起照名次
+// 錢不夠時的新買順序：2026-12-31 起照名次
 function funding(date,{prices=[100,100,100],ranks=[1,2,3],capital=100000,weight=.4}={}){
  const f=fixture(),codes=['1201','1202','1203'];
- f.previous.actions=[action('1101',474,.474)];f.current.rebalance_date=date;f.previous.rebalance_date='2026-12-31';
+ f.previous.actions=[action('1101',474,.474)];f.current.rebalance_date=date;f.previous.rebalance_date='2026-12-18';
  f.current.actions=[action('1101',474,.474),...codes.map((c,i)=>({...action(c,0,weight,'BUY',prices[i]),rank:ranks[i],current_shares:0}))];
  f.capital=capital;codes.forEach((c,i)=>f.quotes[c]={price:prices[i],tradable:true});return f;
 }
 const bought=p=>Object.fromEntries(p.rows.filter(r=>!r.current).map(r=>[r.code,r.target]));
-test('from 2027-01-08 the best ranked new stock is funded first whatever its price',()=>{
+test('from 2026-12-31 the best ranked new stock is funded first whatever its price',()=>{
  for(const prices of [[33,100,170],[170,100,33],[100,33,170]])for(const ranks of [[1,2,3],[3,2,1],[2,3,1]]){
-  const f=funding('2027-01-08',{prices,ranks}),p=weeklyCapitalPlan(f);check(p);
+  const f=funding('2026-12-31',{prices,ranks}),p=weeklyCapitalPlan(f);check(p);
   const order=p.rows.filter(r=>!r.current).sort((a,b)=>a.rank-b.rank),full=r=>Math.floor(r.ideal/r.price);
   assert.equal(order[0].target,full(order[0]));assert.ok(order[1].target<full(order[1]));assert.equal(order[2].target,0);
   assert.equal(order[2].unfunded,true);assert.equal(order[0].unfunded,false);
  }});
-test('plans before 2027-01-08 keep the published order',()=>{
+test('plans before 2026-12-31 keep the published order',()=>{
  // 零頭較小的先砍：33 元差 4 元、100 元差 0 元、170 元差 50 元
- const f=funding('2026-12-31',{prices:[100,33,170],ranks:[1,2,3]});f.previous.rebalance_date='2026-12-24';
+ const f=funding('2026-12-24',{prices:[100,33,170],ranks:[1,2,3]});
  const p=weeklyCapitalPlan(f);check(p);assert.ok(bought(p)['1203']>0);assert.equal(bought(p)['1201'],0);
- f.previous.rebalance_date='2026-12-31';f.current.rebalance_date='2027-01-07';assert.deepEqual(bought(weeklyCapitalPlan(f)),bought(p));});
+ f.current.rebalance_date='2026-12-30';assert.deepEqual(bought(weeklyCapitalPlan(f)),bought(p));});
 test('a new stock without a rank is cut before ranked ones',()=>{
  const p=weeklyCapitalPlan(funding('2027-01-08',{ranks:[null,1,2]}));check(p);assert.equal(bought(p)['1201'],0);assert.ok(bought(p)['1202']>0);});
 test('topping up below 90 percent also starts with the best rank',()=>{

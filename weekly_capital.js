@@ -2,7 +2,7 @@
 (function(root){
   'use strict';
   // 這個調倉日起，錢不夠買齊新股票時照名次買；之前的計畫已經發布，維持舊順序。
-  const RANKED_BUYS_FROM='2027-01-08';
+  const RANKED_BUYS_FROM='2026-12-31';
   const validCapital=n=>Number.isFinite(n)&&n>=10000&&n<=1e12;
   function weeklyCapitalPlan({previous,current,previousCapital,capital,quotes={},snapshot=null,reservedAssets=null,simulation=false,adjustmentsApplied=false,adjustmentReference=null,actualHoldings=null,remainder=null}){
     if(!(simulation?Number.isFinite(previousCapital)&&previousCapital>0&&previousCapital<=1e12:validCapital(previousCapital))||!(simulation?Number.isFinite(capital)&&capital>0&&capital<=1e12:validCapital(capital)))throw Error('上週及本週總資金都須為10,000元至1兆元。');
