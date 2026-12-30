@@ -149,6 +149,22 @@
         box.appendChild(table);rootTable.appendChild(box);
       }
     }
+    // 名單內、可以買，但資金分完所以一股都沒買的股票；只列出來，不是下單項目。資料壞掉時略過，不可擋住下單清單。
+    function unfundedRows(current,rows,holdings){
+      const published=Array.isArray(current.unfunded_targets)?current.unfunded_targets:[];
+      const list=new Map(published.filter(t=>t&&t.stock_code&&t.stock_name).map(t=>[String(t.stock_code),{code:String(t.stock_code),name:String(t.stock_name),rank:t.rank}]));
+      for(const h of holdings||[])if(h.shares>0)list.delete(String(h.code));
+      for(const r of rows)if(r.unfunded)list.set(r.code,r);else if(r.current||r.target)list.delete(r.code);
+      return [...list.values()].sort(byRank);
+    }
+    function renderUnfunded(list){
+      if(!list.length)return;
+      const box=document.createElement('details'),heading=document.createElement('summary'),name=document.createElement('span'),count=document.createElement('span'),table=document.createElement('table'),head=table.createTHead().insertRow(),body=table.createTBody();
+      box.className='order-group hold unfunded';box.open=true;name.className='group-name';name.textContent='模型資金分完，沒買到（不用下單）';count.className='group-count';count.textContent=list.length+' 檔';heading.append(name,count);
+      const th=document.createElement('th');th.textContent='股票';head.appendChild(th);
+      for(const r of list){const stock=body.insertRow().insertCell(),code=document.createElement('span'),label=document.createElement('strong');code.className='stock-code';code.textContent=r.code;label.className='stock-name';label.textContent=r.name;stock.append(rankBadge(r.rank),code,label);}
+      box.append(heading,table);$('weekly-capital-table').appendChild(box);
+    }
     function invalidate(){$('addback-note').textContent='';plan=null;record=null;remind=null;resetSummary();$('weekly-capital-copy-note').textContent='';$('weekly-capital-results').hidden=true;$('weekly-capital-error').textContent='請確認兩週總資金後，按「計算本週買賣」。';onChange();}
     function calculate(){
       plan=null;record=null;reload();resetSummary();$('weekly-capital-results').hidden=true;$('weekly-capital-copy-note').textContent='';
@@ -190,7 +206,7 @@
         // Show the signal-basis plan: the list on screen is exactly what next week carries.
         plan=anchor;
         const rows=[...plan.rows].filter(r=>r.current||r.target).sort(byRank);
-        renderGroupedRows(rows);
+        renderGroupedRows(rows);renderUnfunded(unfundedRows(current,plan.rows,actual?.holdings||snapshot?.holdings));
         renderOverview(plan,rows);const note=remainderNote(current,capital,broker,!!added);
         if(plan.source==='actual')$('weekly-capital-basis').textContent='本週 '+plan.date+'；'+(remainder?'✅ 補單：依你 '+(actual.at?actual.at.slice(5).replace('T',' '):'之前')+' 填的持股，只列照 '+money(capital)+' 那份還沒成交的股數。'+matchedSince(plan,actual)+remainderWarnings(plan.rows,goal):'✅ 原有股數用你輸入的實際持股。'+(overfull?'⚠ 手上股票比原計畫多，已重新計算整份：打錯的話請改正再算；沒有打錯、要照這份下單，請按「我照這份下單」。':beforeFill(current,broker,actual.at)?ORDERED_BEFORE:estimated(current,broker,actual.at)?'⚠ 這次是重新計算，不是補單：之前那份的原有股數是推算的，也沒有按「我照這份下單」；請和當時的下單紀錄核對。':'')+(snapshot?.missing?.length?'⚠ 上週補單時沒有填 '+snapshot.missing.join('、')+'，請確認這次的股數有包含原有的部分。':''))+(outside.length?'⚠ '+outside.join('、')+' 不在本週策略資料，清單沒有列入，請看下方核對表。':'');
         remind=plan.source!=='actual'?null:remainder?()=>matchedSince(plan,actual):()=>(!overfull||record?.ordered)&&beforeFill(current,broker,actual.at)?ORDERED_BEFORE:'';

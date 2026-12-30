@@ -204,6 +204,7 @@ def canonical_for(ctx, wp, trades_df, commit_sha):
         "stock_exposure": round(exposure, 4),
         "allocation_exposure": round(sum(a['post_weight'] for a in acts if a['allocation_eligible']), 5),
         "restricted_exposure": round(sum(a['post_weight'] for a in acts if not a['allocation_eligible']), 5),
+        "unfunded_targets": sorted(wp.get('unfunded_targets', []), key=lambda t: (t['rank'] or 10**9, t['stock_code'])),
         "exposure_cap_blocked_codes": list(wp.get('exposure_cap_blocked_codes', [])),
         "portfolio_value": round(float(wp["nav"]), 0),
         "capital_basis": wp.get("capital_basis",wp["nav"]),

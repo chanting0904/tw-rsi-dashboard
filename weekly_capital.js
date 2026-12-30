@@ -1,6 +1,8 @@
 /* Personal theoretical plan. Model selection/backtest remain canonical. */
 (function(root){
   'use strict';
+  // 這個調倉日起，錢不夠買齊新股票時照名次買；之前的計畫已經發布，維持舊順序。
+  const RANKED_BUYS_FROM='2027-01-08';
   const validCapital=n=>Number.isFinite(n)&&n>=10000&&n<=1e12;
   function weeklyCapitalPlan({previous,current,previousCapital,capital,quotes={},snapshot=null,reservedAssets=null,simulation=false,adjustmentsApplied=false,adjustmentReference=null,actualHoldings=null,remainder=null}){
     if(!(simulation?Number.isFinite(previousCapital)&&previousCapital>0&&previousCapital<=1e12:validCapital(previousCapital))||!(simulation?Number.isFinite(capital)&&capital>0&&capital<=1e12:validCapital(capital)))throw Error('上週及本週總資金都須為10,000元至1兆元。');
@@ -130,8 +132,11 @@
         r.carry=!side&&planned&&(remainder.keep||[]).includes(r.code)?planned:r.target;
       }
     }
+    // 新買單之間：名次最後的先砍、名次最前的先補；沒有名次的排最後。
+    const rankOf=r=>Number.isInteger(r.rank)&&r.rank>0?r.rank:1e9;
+    const ranked=current.rebalance_date>=RANKED_BUYS_FROM,rankGap=(a,b)=>ranked&&a.current===0&&b.current===0?rankOf(a)-rankOf(b):0;
     // Cancel excess new buys before selling retained holdings to meet the ceiling.
-    const trim=remainder?[]:rows.filter(r=>r.target>0&&(r.sellable||r.target>r.current)).sort((a,b)=>(a.current===0?0:1)-(b.current===0?0:1)||(b.target*b.price-b.ideal)-(a.target*a.price-a.ideal)||a.code.localeCompare(b.code));
+    const trim=remainder?[]:rows.filter(r=>r.target>0&&(r.sellable||r.target>r.current)).sort((a,b)=>(a.current===0?0:1)-(b.current===0?0:1)||rankGap(b,a)||(b.target*b.price-b.ideal)-(a.target*a.price-a.ideal)||a.code.localeCompare(b.code));
     for(const r of trim){
       if(fits())break;
       const old=r.target,floor=r.sellable?0:r.current;r.target=floor;
@@ -142,7 +147,7 @@
     }
     if(!remainder&&totals().exposure<.90-1e-12){
       // Fill new names first; touch held names only when the whole portfolio is below 90%.
-      const add=rows.filter(r=>r.eligible&&r.buyable&&r.ideal>r.target*r.price).sort((a,b)=>(a.current===0?0:1)-(b.current===0?0:1)||(b.ideal-b.target*b.price)-(a.ideal-a.target*a.price)||a.code.localeCompare(b.code));
+      const add=rows.filter(r=>r.eligible&&r.buyable&&r.ideal>r.target*r.price).sort((a,b)=>(a.current===0?0:1)-(b.current===0?0:1)||rankGap(a,b)||(b.ideal-b.target*b.price)-(a.ideal-a.target*a.price)||a.code.localeCompare(b.code));
       for(const r of add){
         const t=totals();if(t.exposure>=.925-1e-12)break;
         const old=r.target,goal=Math.max(old,Math.min(Math.floor(r.ideal/r.price),old+Math.ceil((.925*t.nav-t.invested)/r.price)));
@@ -151,6 +156,8 @@
         r.target=low;if(low!==old)r.reason='整體低於90%，補足配置';
       }
     }
+    // 可以買、也在名單內，卻一股都沒分到的新股票：只供顯示，不影響股數。
+    for(const r of rows)r.unfunded=!!r.eligible&&r.buyable&&!r.current&&!r.target&&r.ideal>0;
     const result=totals();
     if(![result.invested,result.fees,result.nav,result.cash].every(Number.isFinite))throw Error('試算金額無效。');
     for(const r of rows){r.change=r.target-r.current;r.side=r.change>0?'BUY':r.change<0?'SELL':'HOLD';r.fee=fee(Math.abs(r.change)*r.price,r.change<0);if(!r.change)r.reason=r.tradable?'續抱不動':r.reason;}

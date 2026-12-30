@@ -214,3 +214,33 @@ test('the order table states the quote date once and flags only prices older tha
  assert.equal(mixed.error,'');assert.match(mixed.head,/行情 2026-12-24/);assert.equal((mixed.body.match(/⚠ 行情/g)||[]).length,1);assert.match(mixed.body,/⚠ 行情 2026-12-23/);
  const same=render({'2033':'2026-12-23','6199':'2026-12-23'});assert.match(same.head,/行情 2026-12-23/);assert.doesNotMatch(same.body,/⚠/);
 });
+
+test('names left out for lack of cash are listed last and never become orders',()=>{
+ const signal={rebalance_date:'2026-10-16',actions:[],unfunded_targets:[{stock_code:'5353',stock_name:'台林',rank:5},{stock_code:'5388',stock_name:'中磊',rank:2},{stock_code:'1101',stock_name:'fixture',rank:1}]};
+ const f=fixture({data:{sig_validated:true,previous_capital_signal:{rebalance_date:'2026-10-08'},capital_signal:signal}});
+ f.result.rows.push({code:'3596',name:'智易',rank:3,current:0,target:0,change:0,side:'HOLD',unfunded:true});
+ f.$('cap-previous').value=f.$('cap').value='100000';f.click();
+ const groups=f.$('weekly-capital-table').children,last=groups[groups.length-1];
+ assert.match(last.className,/unfunded/);assert.equal(last.children[0].children[0].textContent,'模型資金分完，沒買到（不用下單）');
+ const codes=last.children[1].children[1].children.map(tr=>tr.children[0].children[1].textContent);
+ assert.equal(JSON.stringify(codes),'["5388","3596","5353"]');   // 已持有的 1101 不列
+ assert.equal(JSON.stringify(f.api.getTargets().filter(t=>t.quantity).map(t=>t.code)),'["1101"]');
+});
+test('nothing extra is shown when every name was funded or the signal predates the field',()=>{
+ const f=fixture();f.$('cap-previous').value=f.$('cap').value='100000';f.click();
+ assert.ok(f.$('weekly-capital-table').children.every(x=>!/unfunded/.test(x.className)));
+});
+
+const leftOut=f=>f.$('weekly-capital-table').children.filter(x=>/unfunded/.test(x.className)).flatMap(x=>x.children[1].children[1].children.map(tr=>tr.children[0].children[1].textContent));
+test('a broken display field never blocks the order list',()=>{
+ for(const bad of [{},'x',5,[null],[{}],null,undefined]){
+  const f=fixture({data:{sig_validated:true,previous_capital_signal:{rebalance_date:'2026-10-08'},capital_signal:{rebalance_date:'2026-10-16',actions:[],unfunded_targets:bad}}});
+  f.$('cap-previous').value=f.$('cap').value='100000';f.click();
+  assert.ok(f.api.getTargets());assert.equal(leftOut(f).length,0);
+ }});
+test('a stock the user already holds is not listed as left out',()=>{
+ const signal={rebalance_date:'2026-10-16',actions:[],unfunded_targets:[{stock_code:'5388',stock_name:'中磊',rank:2},{stock_code:'5353',stock_name:'台林',rank:5}]};
+ const f=fixture({data:{sig_validated:true,previous_capital_signal:{rebalance_date:'2026-10-08'},capital_signal:signal},actual:{holdings:[{code:'5388',shares:50}],count:1,date:'2026-10-16',at:'2026-10-15T20:00'}});
+ f.$('cap-previous').value=f.$('cap').value='100000';f.click();
+ assert.equal(JSON.stringify(leftOut(f)),'["5353"]');
+});

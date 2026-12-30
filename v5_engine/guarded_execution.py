@@ -134,6 +134,7 @@ class GuardedExecution:
             blocked_limitup_targets=sum(1 for c,a in actions.items() if a.get('allocation_eligible') and not pre.get(c,0) and not quotes.get(c,{}).get('buyable') and quotes.get(c,{}).get('tradable')),
             reference_blocked_limitup_targets=ref.get('blocked_limitup_targets',0),
             blocked_exit_codes=blocked,exposure_cap_blocked_codes=cap_blocked,unplanned_holdings=[],
+            unfunded_targets=[dict(stock_code=r['code'],stock_name=r['name'],rank=r.get('rank')) for r in plan['rows'] if r.get('unfunded')],
             restricted_assets=restricted_assets(ctx,positions,day),pending_assets=getattr(ctx,'share_entitlements',[]) or [],
             wa_eff=ref['wa_eff'],wb_eff=ref['wb_eff'],execution_policy='guarded_weekly_capital_v1')
         return max(0.,cash),fills,wp if record else None
