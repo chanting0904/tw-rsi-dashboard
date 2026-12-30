@@ -13,7 +13,7 @@
  "performance_basis": "hypothetical_single_strategy_since_start",
  "start_capital": 100000,
  "strategy_version": "V6",
- "release_version": "V6.0.59",
+ "release_version": "V6.0.61",
  "buy_fee": 0.000399,
  "sell_fee": 0.003399,
  "minimum_commission": 1.0,
@@ -32,7 +32,7 @@
   "date": "2026-10-16",
   "cagr": 0.504871193166923,
   "mdd": -0.3237628317966751,
-  "release_version": "V6.0.59",
+  "release_version": "V6.0.61",
   "selection_rules": {
    "selection_mode": "single_ranked_pool",
    "a_rank_method": "ewm",

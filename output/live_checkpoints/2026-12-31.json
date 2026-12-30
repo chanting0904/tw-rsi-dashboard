@@ -2,12 +2,12 @@
  "schema": 1,
  "strategy_version": "V6",
  "from_strategy": "V6",
- "from_release": "V6.0.59",
+ "from_release": "V6.0.61",
  "effective_date": "2027-01-01",
  "capital_basis": 8922145.144274505,
  "previous_signal": {
   "strategy_version": "V6",
-  "release_version": "V6.0.59",
+  "release_version": "V6.0.61",
   "share_delivery_check": {
    "as_of": "2026-12-30",
    "status": "PASS",
@@ -30,7 +30,7 @@
   "pending_assets": [],
   "stock_deliveries": [],
   "security_status_checked_for": "2026-12-31",
-  "security_status_hash": "a738a0969d0b8c09b06c7d1549ed19828581292f856d7ae338a7d0aa57dc2325",
+  "security_status_hash": "ed1e9d781e0c85ef0d07ce73b2fa454364847c9baeca9c753e3a5d25f9eb6cfe",
   "execution_policy": "guarded_weekly_capital_v1",
   "selection_mode": "single_ranked_pool",
   "selection_rules": {
@@ -61,18 +61,30 @@
   "calculation_date": "2026-12-31",
   "rebalance_date": "2026-12-31",
   "sig_date": "2026-12-30",
-  "generated_at": "2026-12-30T20:11:31+08:00",
-  "commit_sha": "6e6ee17b",
+  "generated_at": "2026-12-30T22:19:31+08:00",
+  "commit_sha": "76952e51",
   "receivables": 126361.09,
-  "cash": 319561.0,
-  "buffer": 0.0358,
+  "cash": 319727.0,
+  "buffer": 0.0359,
   "stock_exposure": 0.95,
-  "allocation_exposure": 0.95,
+  "allocation_exposure": 0.94998,
   "restricted_exposure": 0,
+  "unfunded_targets": [
+   {
+    "stock_code": "6416",
+    "stock_name": "瑞祺電通",
+    "rank": 4
+   },
+   {
+    "stock_code": "5353",
+    "stock_name": "台林",
+    "rank": 5
+   }
+  ],
   "exposure_cap_blocked_codes": [],
   "portfolio_value": 8917969.0,
   "capital_basis": 8922145.144274505,
-  "buy_total": 1245365.0,
+  "buy_total": 1245198.0,
   "sell_total": 1083274.0,
   "counts": {
    "BUY": 2,
@@ -115,25 +127,25 @@
     "sell_allowed": true
    },
    {
-    "stock_code": "3596",
-    "stock_name": "智易",
+    "stock_code": "5388",
+    "stock_name": "中磊",
     "channel": "A",
-    "rank": 3,
+    "rank": 2,
     "action": "BUY",
-    "target_weight": 0.10538,
+    "target_weight": 0.10539,
     "strategy_target_weight": 0.10572,
     "current_weight": 0.0,
-    "weight_diff": 0.10538,
-    "target_shares": 4573,
-    "strategy_target_shares": 4590,
+    "weight_diff": 0.10539,
+    "target_shares": 8354,
+    "strategy_target_shares": 8384,
     "current_shares": 0,
-    "post_shares": 4573,
-    "post_weight": 0.10538,
-    "buy_shares": 4573,
+    "post_shares": 8354,
+    "post_weight": 0.10539,
+    "buy_shares": 8354,
     "sell_shares": 0,
-    "estimated_buy_amount": 939752.0,
+    "estimated_buy_amount": 939825.0,
     "estimated_sell_amount": 0,
-    "price": 205.5,
+    "price": 112.5,
     "reason": "本週新買",
     "planner_target_weight": 0.10534,
     "allocation_eligible": true,
@@ -147,25 +159,25 @@
     "sell_allowed": true
    },
    {
-    "stock_code": "6416",
-    "stock_name": "瑞祺電通",
+    "stock_code": "3596",
+    "stock_name": "智易",
     "channel": "A",
-    "rank": 4,
+    "rank": 3,
     "action": "BUY",
-    "target_weight": 0.03427,
+    "target_weight": 0.03424,
     "strategy_target_weight": 0.10572,
     "current_weight": 0.0,
-    "weight_diff": 0.03427,
-    "target_shares": 1386,
-    "strategy_target_shares": 4277,
+    "weight_diff": 0.03424,
+    "target_shares": 1486,
+    "strategy_target_shares": 4590,
     "current_shares": 0,
-    "post_shares": 1386,
-    "post_weight": 0.03427,
-    "buy_shares": 1386,
+    "post_shares": 1486,
+    "post_weight": 0.03424,
+    "buy_shares": 1486,
     "sell_shares": 0,
-    "estimated_buy_amount": 305613.0,
+    "estimated_buy_amount": 305373.0,
     "estimated_sell_amount": 0,
-    "price": 220.5,
+    "price": 205.5,
     "reason": "總資金／95%上限調整",
     "planner_target_weight": 0.10534,
     "allocation_eligible": true,
@@ -173,7 +185,7 @@
     "price_kind": "CLOSE",
     "price_valid_from": "2026-12-30",
     "price_date": "2026-12-30",
-    "recommendation_note": "受95%倉位上限限制，僅部分配置；原排名目標 10.58%，實際模擬配置 3.43%。",
+    "recommendation_note": "受95%倉位上限限制，僅部分配置；原排名目標 10.58%，實際模擬配置 3.42%。",
     "security_status_source": "https://openapi.twse.com.tw/v1/opendata/t187ap03_L",
     "buy_allowed": true,
     "sell_allowed": true
@@ -320,11 +332,11 @@
   },
   "predecessor_digest": "164e4ae87587b64016685367afcb65fc8403f217f2be1dea9e4c7cb3c8ea14d4"
  },
- "previous_signal_digest": "d49edb47706db3496c99209fbfc83b65ff5dcf8034dcf2fef7c0906731421518",
+ "previous_signal_digest": "bba159669083a2b4137e6e828242066efeaf72b8c8a297a95c3d10625ff4a854",
  "parent_digest": "164e4ae87587b64016685367afcb65fc8403f217f2be1dea9e4c7cb3c8ea14d4",
  "date": "2026-12-31",
  "nav": 8917969.144274505,
- "cash": 319560.7519569306,
+ "cash": 319727.2519569306,
  "positions": {
   "2033": {
    "shares": 18819,
@@ -369,15 +381,15 @@
    "wc": 1.0
   },
   "3596": {
-   "shares": 4573,
-   "avg": 205.5817843866171,
+   "shares": 1486,
+   "avg": 205.5814266487214,
    "pool": "A",
    "entry_d": "2026-12-31T00:00:00",
    "wc": 1.0
   },
-  "6416": {
-   "shares": 1386,
-   "avg": 220.5873015873016,
+  "5388": {
+   "shares": 8354,
+   "avg": 112.5447689729471,
    "pool": "A",
    "entry_d": "2026-12-31T00:00:00",
    "wc": 1.0
@@ -605,7 +617,7 @@
   "8099": 211.0,
   "5490": 57.0,
   "3596": 205.5,
-  "6416": 220.5
+  "5388": 112.5
  },
- "checkpoint_digest": "8a52b5b8f370fa1b5774dedeb05fb71186e0514709433003acacba10a901b15a"
+ "checkpoint_digest": "eb3ec4888ff9246ca4308594f7d8d5cd706ecb6e36ef739a7e2cbb41e35f88b3"
 }
