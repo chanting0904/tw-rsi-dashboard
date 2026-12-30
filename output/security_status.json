@@ -1,6 +1,6 @@
 {
- "checked_for": "2026-12-24",
- "quote_day": "2026-12-23",
+ "checked_for": "2026-12-31",
+ "quote_day": "2026-12-30",
  "listed": {
   "1101": {
    "name": "台泥",
@@ -3974,6 +3974,10 @@
    "name": "特力屋",
    "exchange": "TWSE"
   },
+  "7874": {
+   "name": "禾碩康-KY",
+   "exchange": "TWSE"
+  },
   "7901": {
    "name": "大大寬頻",
    "exchange": "TWSE"
@@ -6934,6 +6938,10 @@
    "name": "立誠",
    "exchange": "TPEX"
   },
+  "6599": {
+   "name": "普達系統",
+   "exchange": "TPEX"
+  },
   "6603": {
    "name": "富強鑫",
    "exchange": "TPEX"
@@ -7215,7 +7223,7 @@
    "exchange": "TPEX"
   },
   "6870": {
-   "name": "騰雲",
+   "name": "騰雲*",
    "exchange": "TPEX"
   },
   "6872": {
@@ -7442,6 +7450,10 @@
    "name": "金色三麥",
    "exchange": "TPEX"
   },
+  "7762": {
+   "name": "吉晟生",
+   "exchange": "TPEX"
+  },
   "7767": {
    "name": "仁大資訊",
    "exchange": "TPEX"
@@ -7532,6 +7544,10 @@
   },
   "7872": {
    "name": "登豐",
+   "exchange": "TPEX"
+  },
+  "7881": {
+   "name": "科明",
    "exchange": "TPEX"
   },
   "7889": {
@@ -7996,8 +8012,8 @@
   }
  },
  "source_dates": {
-  "twse_listed": "2026-12-22",
-  "tpex_listed": "2026-12-23"
+  "twse_listed": "2026-12-29",
+  "tpex_listed": "2026-12-30"
  },
  "events": [
   {
@@ -21202,12 +21218,12 @@
   },
   {
    "code": "4804",
-   "effective_date": "2026-12-24",
+   "effective_date": "2026-12-31",
    "status": "SUSPENDED",
    "name": "大略-KY",
    "source": "https://www.tpex.org.tw/openapi/v1/tpex_cmode",
    "label": "停止交易（本次官方狀態）",
-   "observed_on": "2026-12-24",
+   "observed_on": "2026-12-31",
    "effective_time": "000000"
   },
   {
@@ -26581,6 +26597,16 @@
    "effective_time": "000000"
   },
   {
+   "code": "6599",
+   "effective_date": "2026-12-29",
+   "status": "TRADABLE",
+   "name": "普達系統",
+   "source": "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O",
+   "label": "上市櫃",
+   "observed_on": null,
+   "effective_time": "000000"
+  },
+  {
    "code": "6603",
    "effective_date": "2004-04-05",
    "status": "TRADABLE",
@@ -27854,20 +27880,10 @@
    "code": "6870",
    "effective_date": "2023-09-14",
    "status": "TRADABLE",
-   "name": "騰雲",
+   "name": "騰雲*",
    "source": "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O",
    "label": "上市櫃",
    "observed_on": null,
-   "effective_time": "000000"
-  },
-  {
-   "code": "6870",
-   "effective_date": "2026-12-24",
-   "status": "SUSPENDED",
-   "name": "騰雲",
-   "source": "https://www.tpex.org.tw/openapi/v1/tpex_cmode",
-   "label": "停止交易（本次官方狀態）",
-   "observed_on": "2026-12-24",
    "effective_time": "000000"
   },
   {
@@ -28951,6 +28967,16 @@
    "effective_time": "000000"
   },
   {
+   "code": "7762",
+   "effective_date": "2026-12-29",
+   "status": "TRADABLE",
+   "name": "吉晟生",
+   "source": "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O",
+   "label": "上市櫃",
+   "observed_on": null,
+   "effective_time": "000000"
+  },
+  {
    "code": "7765",
    "effective_date": "2025-09-08",
    "status": "TRADABLE",
@@ -29385,6 +29411,26 @@
    "effective_date": "2026-12-18",
    "status": "TRADABLE",
    "name": "登豐",
+   "source": "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O",
+   "label": "上市櫃",
+   "observed_on": null,
+   "effective_time": "000000"
+  },
+  {
+   "code": "7874",
+   "effective_date": "2026-12-22",
+   "status": "TRADABLE",
+   "name": "禾碩康-KY",
+   "source": "https://openapi.twse.com.tw/v1/opendata/t187ap03_L",
+   "label": "上市櫃",
+   "observed_on": null,
+   "effective_time": "000000"
+  },
+  {
+   "code": "7881",
+   "effective_date": "2026-12-29",
+   "status": "TRADABLE",
+   "name": "科明",
    "source": "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O",
    "label": "上市櫃",
    "observed_on": null,
@@ -29872,12 +29918,12 @@
   },
   {
    "code": "8084",
-   "effective_date": "2026-12-24",
+   "effective_date": "2026-12-31",
    "status": "SUSPENDED",
    "name": "巨虹",
    "source": "https://www.tpex.org.tw/openapi/v1/tpex_cmode",
    "label": "停止交易（本次官方狀態）",
-   "observed_on": "2026-12-24",
+   "observed_on": "2026-12-31",
    "effective_time": "000000"
   },
   {
@@ -32012,5 +32058,5 @@
   "tpex_delisted_2025": "https://www.tpex.org.tw/www/zh-tw/company/deListed?date=2025&paging-table=0&paging-size=10000&paging-offset=0&response=json",
   "tpex_delisted_2026": "https://www.tpex.org.tw/www/zh-tw/company/deListed?date=2026&paging-table=0&paging-size=10000&paging-offset=0&response=json"
  },
- "observed_at": "2026-12-23T20:12:42.408498+08:00"
+ "observed_at": "2026-12-30T20:10:43.258456+08:00"
 }

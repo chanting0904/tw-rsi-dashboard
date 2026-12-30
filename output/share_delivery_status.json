@@ -1,5 +1,5 @@
 {
- "as_of": "2026-12-23",
+ "as_of": "2026-12-30",
  "status": "PARTIAL",
  "sources": [
   {
@@ -181,22 +181,22 @@
   {
    "market": "twse",
    "year": 2026,
-   "source": "https://www.twse.com.tw/rwd/zh/announcement/LT185?startDate1=20260101&endDate1=20261223&selectType=&stockNo=&response=json",
+   "source": "https://www.twse.com.tw/rwd/zh/announcement/LT185?startDate1=20260101&endDate1=20261230&selectType=&stockNo=&response=json",
    "ok": true,
    "cached": false,
-   "records": 78
+   "records": 80
   },
   {
    "market": "tpex",
    "year": 2026,
-   "source": "https://www.tpex.org.tw/www/zh-tw/bulletin/tdr?startDate=2026%2F01%2F01&endDate=2026%2F12%2F23&sect=&mkt=&code=&response=json&paging-table=0&paging-size=10000&paging-offset=0",
+   "source": "https://www.tpex.org.tw/www/zh-tw/bulletin/tdr?startDate=2026%2F01%2F01&endDate=2026%2F12%2F30&sect=&mkt=&code=&response=json&paging-table=0&paging-size=10000&paging-offset=0",
    "ok": true,
    "cached": false,
    "records": 94
   }
  ],
- "discovered": 1811,
- "registered": 1834,
+ "discovered": 1812,
+ "registered": 1835,
  "conflicts": [
   {
    "code": "8050",

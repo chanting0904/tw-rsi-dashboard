@@ -1,0 +1,611 @@
+{
+ "schema": 1,
+ "strategy_version": "V6",
+ "from_strategy": "V6",
+ "from_release": "V6.0.59",
+ "effective_date": "2027-01-01",
+ "capital_basis": 8922145.144274505,
+ "previous_signal": {
+  "strategy_version": "V6",
+  "release_version": "V6.0.59",
+  "share_delivery_check": {
+   "as_of": "2026-12-30",
+   "status": "PASS",
+   "discovered": 1812,
+   "registered": 1835,
+   "conflicts": []
+  },
+  "restricted_assets": [
+   {
+    "code": "3089",
+    "name": "億杰科技股份有限公司",
+    "shares": 1099,
+    "pool": "A",
+    "book_value": 0.0,
+    "last_quote_date": "2023-07-19",
+    "last_quote": 81.0,
+    "policy": "zero"
+   }
+  ],
+  "pending_assets": [],
+  "stock_deliveries": [],
+  "security_status_checked_for": "2026-12-31",
+  "security_status_hash": "a738a0969d0b8c09b06c7d1549ed19828581292f856d7ae338a7d0aa57dc2325",
+  "execution_policy": "guarded_weekly_capital_v1",
+  "selection_mode": "single_ranked_pool",
+  "selection_rules": {
+   "a_rank_method": "ewm",
+   "a_rank_span": 5,
+   "a_coefficients": [
+    2.5,
+    1.0,
+    0.5
+   ],
+   "a_entry_rank": 15,
+   "a_retention_rank": 20
+  },
+  "start_capital": 100000,
+  "buy_fee": 0.000399,
+  "sell_fee": 0.003399,
+  "minimum_commission": 1.0,
+  "fee_model": {
+   "commission_rate": 0.000399,
+   "minimum_commission": 1.0,
+   "stock_sale_tax": 0.003,
+   "etf_sale_tax": 0.001,
+   "order_policy": "one_minimum_per_code_side_rebalance"
+  },
+  "signal_mode": "PRE_CLOSE_PLAN",
+  "price_basis_date": "2026-12-30",
+  "execution_rule": "last_trading_day_close_then_next_week_first_session_remainder",
+  "calculation_date": "2026-12-31",
+  "rebalance_date": "2026-12-31",
+  "sig_date": "2026-12-30",
+  "generated_at": "2026-12-30T20:11:31+08:00",
+  "commit_sha": "6e6ee17b",
+  "receivables": 126361.09,
+  "cash": 319561.0,
+  "buffer": 0.0358,
+  "stock_exposure": 0.95,
+  "allocation_exposure": 0.95,
+  "restricted_exposure": 0,
+  "exposure_cap_blocked_codes": [],
+  "portfolio_value": 8917969.0,
+  "capital_basis": 8922145.144274505,
+  "buy_total": 1245365.0,
+  "sell_total": 1083274.0,
+  "counts": {
+   "BUY": 2,
+   "SELL": 0,
+   "REBALANCE_BUY": 0,
+   "REBALANCE_SELL": 1,
+   "HOLD": 4
+  },
+  "actions": [
+   {
+    "stock_code": "6199",
+    "stock_name": "天品",
+    "channel": "A",
+    "rank": 1,
+    "action": "HOLD",
+    "target_weight": 0.15896,
+    "strategy_target_weight": 0.10572,
+    "current_weight": 0.15889,
+    "weight_diff": 7e-05,
+    "target_shares": 7422,
+    "strategy_target_shares": 4938,
+    "current_shares": 7422,
+    "post_shares": 7422,
+    "post_weight": 0.15896,
+    "buy_shares": 0,
+    "sell_shares": 0,
+    "estimated_buy_amount": 0,
+    "estimated_sell_amount": 0,
+    "price": 191.0,
+    "reason": "",
+    "planner_target_weight": 0.10573,
+    "allocation_eligible": true,
+    "trading_status": "TRADABLE",
+    "price_kind": "CLOSE",
+    "price_valid_from": "2026-12-30",
+    "price_date": "2026-12-30",
+    "recommendation_note": "",
+    "security_status_source": "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O",
+    "buy_allowed": true,
+    "sell_allowed": true
+   },
+   {
+    "stock_code": "3596",
+    "stock_name": "智易",
+    "channel": "A",
+    "rank": 3,
+    "action": "BUY",
+    "target_weight": 0.10538,
+    "strategy_target_weight": 0.10572,
+    "current_weight": 0.0,
+    "weight_diff": 0.10538,
+    "target_shares": 4573,
+    "strategy_target_shares": 4590,
+    "current_shares": 0,
+    "post_shares": 4573,
+    "post_weight": 0.10538,
+    "buy_shares": 4573,
+    "sell_shares": 0,
+    "estimated_buy_amount": 939752.0,
+    "estimated_sell_amount": 0,
+    "price": 205.5,
+    "reason": "本週新買",
+    "planner_target_weight": 0.10534,
+    "allocation_eligible": true,
+    "trading_status": "TRADABLE",
+    "price_kind": "CLOSE",
+    "price_valid_from": "2026-12-30",
+    "price_date": "2026-12-30",
+    "recommendation_note": "受95%倉位上限限制，僅部分配置；原排名目標 10.58%，實際模擬配置 10.54%。",
+    "security_status_source": "https://openapi.twse.com.tw/v1/opendata/t187ap03_L",
+    "buy_allowed": true,
+    "sell_allowed": true
+   },
+   {
+    "stock_code": "6416",
+    "stock_name": "瑞祺電通",
+    "channel": "A",
+    "rank": 4,
+    "action": "BUY",
+    "target_weight": 0.03427,
+    "strategy_target_weight": 0.10572,
+    "current_weight": 0.0,
+    "weight_diff": 0.03427,
+    "target_shares": 1386,
+    "strategy_target_shares": 4277,
+    "current_shares": 0,
+    "post_shares": 1386,
+    "post_weight": 0.03427,
+    "buy_shares": 1386,
+    "sell_shares": 0,
+    "estimated_buy_amount": 305613.0,
+    "estimated_sell_amount": 0,
+    "price": 220.5,
+    "reason": "總資金／95%上限調整",
+    "planner_target_weight": 0.10534,
+    "allocation_eligible": true,
+    "trading_status": "TRADABLE",
+    "price_kind": "CLOSE",
+    "price_valid_from": "2026-12-30",
+    "price_date": "2026-12-30",
+    "recommendation_note": "受95%倉位上限限制，僅部分配置；原排名目標 10.58%，實際模擬配置 3.43%。",
+    "security_status_source": "https://openapi.twse.com.tw/v1/opendata/t187ap03_L",
+    "buy_allowed": true,
+    "sell_allowed": true
+   },
+   {
+    "stock_code": "5490",
+    "stock_name": "同亨",
+    "channel": "A",
+    "rank": 6,
+    "action": "HOLD",
+    "target_weight": 0.20503,
+    "strategy_target_weight": 0.10572,
+    "current_weight": 0.20493,
+    "weight_diff": 0.0001,
+    "target_shares": 32078,
+    "strategy_target_shares": 16548,
+    "current_shares": 32078,
+    "post_shares": 32078,
+    "post_weight": 0.20503,
+    "buy_shares": 0,
+    "sell_shares": 0,
+    "estimated_buy_amount": 0,
+    "estimated_sell_amount": 0,
+    "price": 57.0,
+    "reason": "",
+    "planner_target_weight": 0.10572,
+    "allocation_eligible": true,
+    "trading_status": "TRADABLE",
+    "price_kind": "CLOSE",
+    "price_valid_from": "2026-12-30",
+    "price_date": "2026-12-30",
+    "recommendation_note": "",
+    "security_status_source": "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O",
+    "buy_allowed": true,
+    "sell_allowed": true
+   },
+   {
+    "stock_code": "2412",
+    "stock_name": "中華電",
+    "channel": "A",
+    "rank": 7,
+    "action": "HOLD",
+    "target_weight": 0.17347,
+    "strategy_target_weight": 0.10572,
+    "current_weight": 0.17339,
+    "weight_diff": 8e-05,
+    "target_shares": 8840,
+    "strategy_target_shares": 5389,
+    "current_shares": 8840,
+    "post_shares": 8840,
+    "post_weight": 0.17347,
+    "buy_shares": 0,
+    "sell_shares": 0,
+    "estimated_buy_amount": 0,
+    "estimated_sell_amount": 0,
+    "price": 175.0,
+    "reason": "",
+    "planner_target_weight": 0.10572,
+    "allocation_eligible": true,
+    "trading_status": "TRADABLE",
+    "price_kind": "CLOSE",
+    "price_valid_from": "2026-12-30",
+    "price_date": "2026-12-30",
+    "recommendation_note": "",
+    "security_status_source": "https://openapi.twse.com.tw/v1/opendata/t187ap03_L",
+    "buy_allowed": true,
+    "sell_allowed": true
+   },
+   {
+    "stock_code": "2033",
+    "stock_name": "佳大",
+    "channel": "A",
+    "rank": 8,
+    "action": "HOLD",
+    "target_weight": 0.16713,
+    "strategy_target_weight": 0.10572,
+    "current_weight": 0.16705,
+    "weight_diff": 8e-05,
+    "target_shares": 18819,
+    "strategy_target_shares": 11909,
+    "current_shares": 18819,
+    "post_shares": 18819,
+    "post_weight": 0.16713,
+    "buy_shares": 0,
+    "sell_shares": 0,
+    "estimated_buy_amount": 0,
+    "estimated_sell_amount": 0,
+    "price": 79.2,
+    "reason": "",
+    "planner_target_weight": 0.10572,
+    "allocation_eligible": true,
+    "trading_status": "TRADABLE",
+    "price_kind": "CLOSE",
+    "price_valid_from": "2026-12-30",
+    "price_date": "2026-12-30",
+    "recommendation_note": "",
+    "security_status_source": "https://openapi.twse.com.tw/v1/opendata/t187ap03_L",
+    "buy_allowed": true,
+    "sell_allowed": true
+   },
+   {
+    "stock_code": "8099",
+    "stock_name": "大世科",
+    "channel": "A",
+    "rank": 9,
+    "action": "REBALANCE_SELL",
+    "target_weight": 0.10576,
+    "strategy_target_weight": 0.10572,
+    "current_weight": 0.22713,
+    "weight_diff": -0.12137,
+    "target_shares": 4470,
+    "strategy_target_shares": 4470,
+    "current_shares": 9604,
+    "post_shares": 4470,
+    "post_weight": 0.10576,
+    "buy_shares": 0,
+    "sell_shares": 5134,
+    "estimated_buy_amount": 0,
+    "estimated_sell_amount": 1083274.0,
+    "price": 211.0,
+    "reason": "超過100%差距門檻",
+    "planner_target_weight": 0.10573,
+    "allocation_eligible": true,
+    "trading_status": "TRADABLE",
+    "price_kind": "CLOSE",
+    "price_valid_from": "2026-12-30",
+    "price_date": "2026-12-30",
+    "recommendation_note": "",
+    "security_status_source": "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O",
+    "buy_allowed": true,
+    "sell_allowed": true
+   }
+  ],
+  "warnings": [
+   "有 1 檔持股因停牌、跌停、缺報價或待入帳限制無法全部賣出，仍暫留模擬紀錄：3089",
+   "本週部分股票遇除權息或減資恢復買賣，已標示「除權息／減資參考價」；實際成交價格仍以券商為準。"
+  ],
+  "live_model_origin": {
+   "from_strategy": "V6",
+   "seed_date": "2026-12-24",
+   "effective_date": "2026-12-25",
+   "previous_signal_digest": "164e4ae87587b64016685367afcb65fc8403f217f2be1dea9e4c7cb3c8ea14d4",
+   "reference_policy": "full_history_v6"
+  },
+  "predecessor_digest": "164e4ae87587b64016685367afcb65fc8403f217f2be1dea9e4c7cb3c8ea14d4"
+ },
+ "previous_signal_digest": "d49edb47706db3496c99209fbfc83b65ff5dcf8034dcf2fef7c0906731421518",
+ "parent_digest": "164e4ae87587b64016685367afcb65fc8403f217f2be1dea9e4c7cb3c8ea14d4",
+ "date": "2026-12-31",
+ "nav": 8917969.144274505,
+ "cash": 319560.7519569306,
+ "positions": {
+  "2033": {
+   "shares": 18819,
+   "avg": 62.369195271608476,
+   "pool": "A",
+   "entry_d": "2026-10-08T00:00:00",
+   "wc": 1
+  },
+  "3089": {
+   "shares": 1099,
+   "avg": 120.5480795,
+   "pool": "A",
+   "entry_d": "2023-06-30T00:00:00",
+   "wc": 1
+  },
+  "6199": {
+   "shares": 7422,
+   "avg": 153.13128207006199,
+   "pool": "A",
+   "entry_d": "2026-10-02T00:00:00",
+   "wc": 1
+  },
+  "2412": {
+   "pool": "A",
+   "wc": 1.0,
+   "entry_d": "2026-10-23T00:00:00",
+   "shares": 8840,
+   "avg": 163.6472912809955
+  },
+  "8099": {
+   "shares": 4470,
+   "avg": 114.99875021189088,
+   "pool": "A",
+   "entry_d": "2026-10-30T00:00:00",
+   "wc": 1.0
+  },
+  "5490": {
+   "shares": 32078,
+   "avg": 48.41929671425899,
+   "pool": "A",
+   "entry_d": "2026-12-18T00:00:00",
+   "wc": 1.0
+  },
+  "3596": {
+   "shares": 4573,
+   "avg": 205.5817843866171,
+   "pool": "A",
+   "entry_d": "2026-12-31T00:00:00",
+   "wc": 1.0
+  },
+  "6416": {
+   "shares": 1386,
+   "avg": 220.5873015873016,
+   "pool": "A",
+   "entry_d": "2026-12-31T00:00:00",
+   "wc": 1.0
+  }
+ },
+ "receivables": [
+  {
+   "code": "6506",
+   "amount": 6.037442088299798,
+   "payment": null,
+   "accrued": "2026-12-11T00:00:00"
+  },
+  {
+   "code": "1527",
+   "amount": 332.99999999999994,
+   "payment": null,
+   "known_on": null,
+   "accrued": "2026-12-11T00:00:00"
+  },
+  {
+   "code": "1527",
+   "amount": 48.22999999999922,
+   "payment": null,
+   "accrued": "2026-12-11T00:00:00"
+  },
+  {
+   "code": "1717",
+   "amount": 21.344000000000435,
+   "payment": null,
+   "accrued": "2026-12-11T00:00:00"
+  },
+  {
+   "code": "1603",
+   "amount": 3177.0000000000005,
+   "payment": null,
+   "known_on": null,
+   "accrued": "2026-12-11T00:00:00"
+  },
+  {
+   "code": "1603",
+   "amount": 6.5999999999989996,
+   "payment": null,
+   "accrued": "2026-12-11T00:00:00"
+  },
+  {
+   "code": "4205",
+   "amount": 20.922031918096955,
+   "payment": null,
+   "accrued": "2026-12-11T00:00:00"
+  },
+  {
+   "code": "8404",
+   "amount": 24.72800000000127,
+   "payment": null,
+   "accrued": "2026-12-11T00:00:00"
+  },
+  {
+   "code": "2340",
+   "amount": 2031.4799999999996,
+   "payment": null,
+   "known_on": null,
+   "accrued": "2026-12-11T00:00:00"
+  },
+  {
+   "code": "2340",
+   "amount": 18.829200000001972,
+   "payment": null,
+   "accrued": "2026-12-11T00:00:00"
+  },
+  {
+   "code": "2108",
+   "amount": 4.3125000000009805,
+   "payment": null,
+   "accrued": "2026-12-11T00:00:00"
+  },
+  {
+   "code": "4103",
+   "amount": 403.83501342000005,
+   "payment": null,
+   "known_on": null,
+   "accrued": "2026-12-11T00:00:00"
+  },
+  {
+   "code": "5820",
+   "amount": 5.868148700983851,
+   "payment": null,
+   "accrued": "2026-12-11T00:00:00"
+  },
+  {
+   "code": "2834",
+   "amount": 3.798000000000744,
+   "payment": null,
+   "accrued": "2026-12-11T00:00:00"
+  },
+  {
+   "code": "2316",
+   "amount": 404.9999999999999,
+   "payment": null,
+   "known_on": null,
+   "accrued": "2026-12-11T00:00:00"
+  },
+  {
+   "code": "2316",
+   "amount": 23.4,
+   "payment": null,
+   "accrued": "2026-12-11T00:00:00"
+  },
+  {
+   "code": "2504",
+   "amount": 1866.2400000000002,
+   "payment": null,
+   "known_on": null,
+   "accrued": "2026-12-11T00:00:00"
+  },
+  {
+   "code": "2504",
+   "amount": 9.757199999999386,
+   "payment": null,
+   "accrued": "2026-12-11T00:00:00"
+  },
+  {
+   "code": "1773",
+   "amount": 71.66666117700204,
+   "payment": null,
+   "accrued": "2026-12-11T00:00:00"
+  },
+  {
+   "code": "1229",
+   "amount": 50.40000000000509,
+   "payment": null,
+   "accrued": "2026-12-11T00:00:00"
+  },
+  {
+   "code": "6472",
+   "amount": 265.0967925000152,
+   "payment": null,
+   "accrued": "2026-12-11T00:00:00"
+  },
+  {
+   "code": "8349",
+   "amount": 34.300384931740474,
+   "payment": null,
+   "accrued": "2026-12-11T00:00:00"
+  },
+  {
+   "code": "5864",
+   "amount": 17.54349014298075,
+   "payment": null,
+   "accrued": "2026-12-11T00:00:00"
+  },
+  {
+   "code": "8942",
+   "amount": 60.48000000000373,
+   "payment": null,
+   "accrued": "2026-12-11T00:00:00"
+  },
+  {
+   "code": "2722",
+   "amount": 71.8960000000045,
+   "payment": null,
+   "accrued": "2026-12-11T00:00:00"
+  },
+  {
+   "code": "8927",
+   "amount": 50.95949623374823,
+   "payment": null,
+   "accrued": "2026-12-11T00:00:00"
+  },
+  {
+   "code": "6873",
+   "amount": 178.3229369921889,
+   "payment": null,
+   "accrued": "2026-12-11T00:00:00"
+  },
+  {
+   "code": "2881",
+   "amount": 12.900000000005377,
+   "payment": null,
+   "accrued": "2026-12-11T00:00:00"
+  },
+  {
+   "code": "2884",
+   "amount": 8.453285561977204,
+   "payment": null,
+   "accrued": "2026-12-11T00:00:00"
+  },
+  {
+   "code": "6446",
+   "amount": 232.90073390617547,
+   "payment": null,
+   "accrued": "2026-12-11T00:00:00"
+  },
+  {
+   "code": "2887",
+   "amount": 21.86100000000231,
+   "payment": null,
+   "accrued": "2026-12-11T00:00:00"
+  },
+  {
+   "code": "2546",
+   "amount": 3.7040000000597955,
+   "payment": null,
+   "accrued": "2026-12-11T00:00:00"
+  },
+  {
+   "code": "6108",
+   "amount": 116844.00000000001,
+   "payment": null,
+   "known_on": "2026-12-17T00:00:00",
+   "accrued": "2026-12-18T00:00:00"
+  },
+  {
+   "code": "6108",
+   "amount": 26.225999999936395,
+   "payment": null,
+   "accrued": "2026-12-18T00:00:00"
+  }
+ ],
+ "pending": [],
+ "valuation_prices": {
+  "2033": 79.2,
+  "3089": 0.0,
+  "6199": 191.0,
+  "2412": 175.0,
+  "8099": 211.0,
+  "5490": 57.0,
+  "3596": 205.5,
+  "6416": 220.5
+ },
+ "checkpoint_digest": "8a52b5b8f370fa1b5774dedeb05fb71186e0514709433003acacba10a901b15a"
+}
