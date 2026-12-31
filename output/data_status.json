@@ -1,57 +1,57 @@
 {
- "through": "2026-12-30",
+ "through": "2026-12-31",
  "historical_through": "2026-10-22",
- "checked_at": "2026-12-30T22:15:43.727830+08:00",
+ "checked_at": "2027-01-01T03:13:27.807518+08:00",
  "sources": [
   {
-   "name": "2026-12-30:TWSE",
+   "name": "2026-12-31:TWSE",
    "source": "https://www.twse.com.tw/exchangeReport/MI_INDEX",
-   "sha256": "3fc1333690da4957ecf2bc68bc52421a5e0750ca323190e2574654987f6442b2"
+   "sha256": "ec76452061674ac745155c2524f16a5ed8b6f741406343959827d8033b81f2b5"
   },
   {
-   "name": "2026-12-30:TPEx",
+   "name": "2026-12-31:TPEx",
    "source": "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes",
-   "sha256": "7c8ee35880c8a9b44287d8984744ada135d2a5e144c682f9f2ce1d7b8ec5698b"
+   "sha256": "e01f195bbfe7bdbe0a6fc9e9739e172b7a6015cb9d40cdaa02d584200ede4134"
   },
   {
    "name": "ex:TWSE",
    "source": "https://www.twse.com.tw/exchangeReport/TWT49U",
-   "sha256": "5c0f1d11de7a4b9cc8959e433bb53bd8011178fe1c0a2edb4e2e46d9d36eecaf"
+   "sha256": "751fa2c72d5b92461d10333c81e9c7b98fa615bf2d59e53357c7a0d7b87ea1de"
   },
   {
    "name": "reduction:TWSE",
    "source": "https://www.twse.com.tw/exchangeReport/TWTAUU",
-   "sha256": "3e73d401d05f0bca09a2dadba2c9fe56492632eba54ca74a81964acb07b4108c"
+   "sha256": "3e0b0daf753277289b2af61322e9443ea61ebdf96dbd923d40a6be4840b79936"
   },
   {
    "name": "ex:TPEx",
    "source": "https://www.tpex.org.tw/www/zh-tw/bulletin/exDailyQ",
-   "sha256": "8554b319aa157be42d6d0ba91b552b67b1e4c89aa6e98e0135504a1716f060ce"
+   "sha256": "c0462f9493f6ca9b379f32a2d7a1a12ffdbe043c327f65f6154d29223850c859"
   },
   {
    "name": "reduction:TPEx",
    "source": "https://www.tpex.org.tw/www/zh-tw/bulletin/revivt",
-   "sha256": "73c759a3cd8ae3773744c4baa90e28f93ae360fcbd62b34fe6fd6b5b3f030630"
+   "sha256": "83adf2abff2409300cae14487edf9084e43a53e61ad5fc63c7bb06963e4f7147"
   },
   {
    "name": "parvalue:TWSE",
    "source": "https://www.twse.com.tw/exchangeReport/TWTB8U",
-   "sha256": "2a2d85efcafafa5dd4dba72551e47b31896d3e1c4a5697f7e09f6a2f05a097e6"
+   "sha256": "0d91a12fca8422d8d05d70fbc6b58b07e9f5208202a85411eb9aa6fe948b54f8"
   },
   {
    "name": "parvalue:TPEx",
    "source": "https://www.tpex.org.tw/www/zh-tw/bulletin/pvChgRslt",
-   "sha256": "9b4a807d358614be4951d107e7884ba87a8d0d39744a6ef67a8027f9e8e24de1"
+   "sha256": "14d5802dd6471a6959b58c43f376dd12c487b5c9a821a68acf0c7c22649419bb"
   },
   {
    "name": "ann:sii",
    "source": "https://mopsov.twse.com.tw/mops/web/ajax_t108sb27",
-   "sha256": "9c6fdf63326c148066e0eaa507c593f54eabeda4458514ec1e874d82034e1fd4"
+   "sha256": "690c22ccb5bca12adf0f6e651d38c1a87bf7e4b620d83f39ca8fd9b4b6edccbf"
   },
   {
    "name": "ann:otc",
    "source": "https://mopsov.twse.com.tw/mops/web/ajax_t108sb27",
-   "sha256": "43881e8f95293aba86087bed48f0f6dd8f6acab23ee5ec0e1fbddb1c6d46fd70"
+   "sha256": "94016452ad2d2caa14193cf902c6bbe1d56c65e0e484411157d40d05618ab71a"
   }
  ],
  "announcement_fallback": [],
@@ -62,9 +62,9 @@
   "new_listings": 1
  },
  "status": "PASS",
- "latest_price_date": "2026-12-30",
+ "latest_price_date": "2026-12-31",
  "no_quote_days": [
   "2026-10-23"
  ],
- "market_rows": 1943
+ "market_rows": 1951
 }
