@@ -139,12 +139,14 @@ def main(start, end=None):
 def show(name, s, alarm, watch):
     total = s.sum()
     state = '警報：現象可能失效' if total < alarm else '注意：偏弱' if total < watch else '沒有警報（不代表有效）'
+    year = next((d for d in LONG if abs(len(s) - d) <= 10 and name in LONG[d]), None)
+    if year:
+        state = '改看下面滿一年／兩年的界線'
     print(f'【{name}】{s.index[0].date()}～{s.index[-1].date()}，{len(s)} 個交易日，累計 {total:+.2f} 百分點 → {state}')
     base, low, few = SWING[name]
     t = total / (s.std() * len(s) ** .5)
     word = '異常' if t < low else '少見' if t < few else '常見'
     print(f'  波動調整（只供參考，不取代上面的界線）：每日起伏是平常的 {s.std() / base:.1f} 倍，調整後 t {t:+.2f}，歷史上算{word}')
-    year = next((d for d in LONG if abs(len(s) - d) <= 10 and name in LONG[d]), None)
     if year:
         line = LONG[year][name]
         print(f'  約 {year} 個交易日改看這條線：累計低於 {line:+d} 算警訊 → {"警訊：優勢可能變弱；先查資料與程式，不要自動賣（N653：過去 7 段都是誤報）" if total < line else "沒有警訊（優勢剩一半時也常抓不到）"}')
