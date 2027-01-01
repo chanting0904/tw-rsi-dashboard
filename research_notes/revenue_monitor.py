@@ -147,7 +147,7 @@ def show(name, s, alarm, watch):
     year = next((d for d in LONG if abs(len(s) - d) <= 10 and name in LONG[d]), None)
     if year:
         line = LONG[year][name]
-        print(f'  約 {year} 個交易日改看這條線：累計低於 {line:+d} 算警訊 → {"警訊：優勢可能變弱或消失" if total < line else "沒有警訊（優勢剩一半時也常抓不到）"}')
+        print(f'  約 {year} 個交易日改看這條線：累計低於 {line:+d} 算警訊 → {"警訊：優勢可能變弱；先查資料與程式，不要自動賣（N653：過去 7 段都是誤報）" if total < line else "沒有警訊（優勢剩一半時也常抓不到）"}')
     elif abs(len(s) - DAYS) > 5:
         print(f'注意：界線是以 {DAYS} 個交易日定的，目前 {len(s)} 日，判讀只供參考')
 
