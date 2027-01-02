@@ -397,6 +397,16 @@ def release(action):
         r = subprocess.run(["gh", "release", "download", TAG, "-p", DB.name, "-D", str(DB.parent), "--clobber"],
                            cwd=ROOT, capture_output=True, text=True)
         if r.returncode != 0:
+            # 上次上傳剛好停在「舊檔已刪、還沒改名」時，Release 只剩備份名稱那份，拿它補上，之後上傳會改回正式名稱
+            from db_release import STAGED
+            staged = DB.with_name(DB.name + STAGED)
+            s = subprocess.run(["gh", "release", "download", TAG, "-p", staged.name, "-D", str(DB.parent), "--clobber"],
+                               cwd=ROOT, capture_output=True, text=True)
+            if s.returncode == 0 and staged.exists():
+                staged.replace(DB)
+                print("Release 只有備份名稱的月營收檔，已用它補上")
+                return
+        if r.returncode != 0:
             raise SystemExit("Release 找不到 " + DB.name + "（請先在本機 backfill 後上傳）：" + r.stderr.strip())
     else:
         from db_release import replace_asset

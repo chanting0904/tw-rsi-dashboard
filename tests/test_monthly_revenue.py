@@ -270,5 +270,32 @@ class FallbackTest(unittest.TestCase):
                 run(bad)
 
 
+class ReleaseDownloadTest(unittest.TestCase):
+    def test_recovers_staged_copy_left_by_interrupted_upload(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as folder:
+            db = Path(folder) / "monthly_revenue.sqlite3"
+            calls = []
+
+            def fake(cmd, **kw):
+                calls.append(cmd[cmd.index("-p") + 1])
+                if cmd[cmd.index("-p") + 1] == db.name + ".new":
+                    (db.parent / (db.name + ".new")).write_text("x")
+                    return mock.Mock(returncode=0, stderr="")
+                return mock.Mock(returncode=1, stderr="no assets match")
+            with mock.patch.object(mr, "DB", db), mock.patch.object(mr.subprocess, "run", fake), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                mr.release("download")
+            self.assertEqual(calls, [db.name, db.name + ".new"])
+            self.assertEqual(db.read_text(), "x")
+            self.assertFalse((db.parent / (db.name + ".new")).exists())
+
+    def test_missing_everywhere_still_stops(self):
+        with mock.patch.object(mr.subprocess, "run", return_value=mock.Mock(returncode=1, stderr="none")):
+            with self.assertRaises(SystemExit):
+                mr.release("download")
+
+
 if __name__ == "__main__":
     unittest.main()
